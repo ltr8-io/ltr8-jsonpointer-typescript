@@ -25,7 +25,28 @@ import * as esm from '@ltr8/jsonpointer';
 import { createRequire } from 'node:module';
 
 // The surface is what test/surface.test.ts lists, in both forms of the package.
-const expected = '';
+const expected = [
+  'EMPTY_JSON_POINTER',
+  'JsonPointerSyntaxError',
+  'isJsonPointerAfterLast',
+  'isJsonPointerArrayIndex',
+  'isValidJsonPointer',
+  'isValidJsonPointerFragment',
+  'jsonPointerArrayIndex',
+  'jsonPointerChild',
+  'jsonPointerFragment',
+  'jsonPointerFragmentRefusal',
+  'jsonPointerFromTokens',
+  'jsonPointerParent',
+  'jsonPointerRefusal',
+  'jsonPointerTokens',
+  'parseJsonPointer',
+  'parseJsonPointerFragment',
+  'tryParseJsonPointer',
+  'tryParseJsonPointerFragment',
+]
+  .sort()
+  .join();
 if (Object.keys(esm).sort().join() !== expected) {
   throw new Error(`ESM: exports ${Object.keys(esm).join()}`);
 }

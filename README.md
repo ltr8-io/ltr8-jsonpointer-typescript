@@ -8,9 +8,70 @@ It is the TypeScript port of the ltr8-jsonpointer project, one library in severa
 hub is [ltr8-io/ltr8-jsonpointer](https://github.com/ltr8-io/ltr8-jsonpointer). The documentation of
 the ltr8 libraries is published at https://ltr8.io.
 
-The repository holds the build and no implementation yet, and nothing is released. The library is
-being prepared within the TSON implementations for Java and TypeScript, and moves here once they
-have confirmed it.
+Nothing is released yet.
+
+## Use
+
+```ts
+import {
+  jsonPointerChild,
+  jsonPointerFragment,
+  jsonPointerFromTokens,
+  jsonPointerParent,
+  jsonPointerRefusal,
+  jsonPointerTokens,
+  parseJsonPointer,
+  parseJsonPointerFragment,
+  tryParseJsonPointer,
+} from '@ltr8/jsonpointer';
+
+const pointer = parseJsonPointer('/paths/~1users/0'); // '/paths/~1users/0'
+jsonPointerTokens(pointer); // ['paths', '/users', '0']
+jsonPointerParent(pointer); // '/paths/~1users'
+jsonPointerChild(pointer, 'x/y'); // '/paths/~1users/0/x~1y'
+jsonPointerFromTokens(['a/b', 'm~n']); // '/a~1b/m~0n'
+
+parseJsonPointerFragment('/a%20b'); // '/a b': the part of a URI after its '#'
+jsonPointerFragment(parseJsonPointer('/a b')); // '/a%20b'
+
+tryParseJsonPointer('a'); // undefined
+jsonPointerRefusal('/a~2'); // { reason: 'ESCAPE', index: 2 }
+```
+
+A `JsonPointer` is its text, a string under a type of its own, so two are the same pointer exactly
+when they are `===`, and one is a key of a `Map` as it stands. `EMPTY_JSON_POINTER`, `''`, is the
+pointer of no token, which names the whole document. A read takes a string, or its UTF-8 octets as
+a `Uint8Array`.
+
+Nothing here evaluates a pointer or holds a document: a caller takes the tokens to its own tree,
+and asks of a token whether it indexes an array there (RFC 6901 §4):
+
+```ts
+import { isJsonPointerAfterLast, jsonPointerArrayIndex } from '@ltr8/jsonpointer';
+
+jsonPointerArrayIndex('10'); // 10
+jsonPointerArrayIndex('01'); // undefined: no leading zero
+isJsonPointerAfterLast('-'); // true: the element after the last
+```
+
+Relative JSON Pointer and JSON Patch are not here, nor is RFC 6901 §5's JSON string form, which is
+a JSON string's own escaping.
+
+## What it refuses
+
+A text refused is a `JsonPointerSyntaxError`, a `SyntaxError`, with a `reason` and an `index`,
+which counts UTF-16 units of a string and octets of a `Uint8Array`:
+
+| `reason`    | What is wrong                                                                 |
+| ----------- | ----------------------------------------------------------------------------- |
+| `START`     | the text is not empty and does not begin with `/`                             |
+| `ESCAPE`    | a `~` with neither `0` nor `1` after it                                       |
+| `ENCODING`  | the text is no sequence of code points: a lone surrogate, or ill-formed UTF-8 |
+| `CHARACTER` | in a fragment, a character RFC 3986's `fragment` does not admit               |
+| `PERCENT`   | in a fragment, a `%` without two hexadecimal digits after it                  |
+
+`jsonPointerRefusal` and `jsonPointerFragmentRefusal` answer the same as frozen data and make no
+error, and a `tryParse` and an `isValid` throw nothing, whatever they are given.
 
 ## Requirements
 
@@ -21,6 +82,7 @@ have confirmed it.
 ## Building
 
 ```
+./scripts/fetch-references.sh    # the conformance suite the tests read, from the hub
 npm ci
 npm run typecheck
 npm run lint
