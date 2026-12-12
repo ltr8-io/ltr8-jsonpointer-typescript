@@ -5,12 +5,6 @@ family alone: it may depend on another ltr8 library, and on nothing outside the 
 and `scripts/smoke.sh` checks that the archive installs nothing but itself; that check changes with
 the first family dependency.
 
-The repository holds the build and no implementation yet: `src/index.ts` exports nothing, and
-`test/surface.test.ts` holds it to that. The library is being prepared within the TSON
-implementations for Java and TypeScript, which write and confirm it first, and it moves here once
-they have confirmed it. What the library answers is settled at the hub, and `README.md` and this
-file gain their account of it in the change that brings it.
-
 `README.md` is the account a consumer reads.
 
 This repository is the TypeScript port of the ltr8-jsonpointer project, one library in several
@@ -46,11 +40,16 @@ Five rules are the project's:
   differences `docs/differences.md` lists, and a release is cut in every port together. A
   prerelease is this port's own, `1.0.0-rc.0`, and claims no alignment.
 
+The library was written in the TSON implementation for TypeScript,
+`litterat/ltr8-io-tson-typescript`, and imported here with its tests; the commit that brought it
+names its source in an `Imported-from:` trailer.
+
 ## Build
 
 **This list is the CI job, in order** (`.github/workflows/ci.yml`).
 
 ```bash
+./scripts/fetch-references.sh    # the hub's suite, at its pinned commit
 npm ci
 npm run typecheck
 npm run lint
@@ -62,6 +61,14 @@ npm run smoke            # packs, installs into a throwaway project, imports it 
 ```
 
 CI runs the job on Node 24, the oldest `package.json` admits, and on the newest released line.
+
+`test/hub/` asks the library every case of the hub's conformance suite, through every entry point it
+gives the case's format; `test/hub/suite.ts` reads a suite to the contract in its `README.md`, and
+is the same file in every TypeScript port whose hub holds stated cases. It finds the hub where
+`LTR8_HUB_JSONPOINTER` names a checkout, or in the directory `LTR8_HUBS` names, or in
+`.references/hubs/`, or beside this repository. **A hub that is not found reads green**: its cases
+skip unless `LTR8_REQUIRE_HUB_VECTORS` is set, as CI and the release set it. The commit is pinned in
+`scripts/fetch-references.sh`, and moving it is a change like any other.
 
 Packing builds first (`prepack`), so an archive made by `npm pack` or any publish holds the source
 at hand, never a `dist/` left from an earlier build.
@@ -184,3 +191,23 @@ Each is easy to break silently; the test that holds it is named.
 
 - The runtime exports are exactly those `surface.test.ts` lists, in the ES module and in the
   CommonJS build alike (`surface.test.ts`, `scripts/smoke.sh`).
+- **A pointer is its canonical text**, the same string whatever it was read from or made of, so `===`
+  compares two (`value.test.ts`).
+- **Tokens written are read back**, in both forms, from a string and from octets
+  (`round-trip.test.ts`); a `~` is escaped before a `/` (`value.test.ts`).
+- **A token is judged decoded**, as a pointer holds it, and an array index has no leading zero and is
+  at most 2^53 - 1 (`array-index.test.ts`).
+- **A fragment is judged for its own grammar, then its encoding, then as a pointer**, the first in
+  text order of the first layer that refuses (`fragment.test.ts`).
+- **Every refusal has an index**, in what was given: UTF-16 units of a string, octets of a
+  `Uint8Array`, and in a fragment the character an octet is written in (`refusal.test.ts`,
+  `text.test.ts`).
+- **A refusal as data is the one the error carries** (`refusal.test.ts`).
+- **Nothing evaluates a pointer**: the library holds no document, and the surface has no function
+  that takes one (`surface.test.ts`).
+- **What a message quotes of a refused text is safe to log**: at most 40 code points, with controls,
+  format characters, line separators and lone surrogates escaped (`quoting.test.ts`,
+  `refusal-message.test.ts`).
+- **Every case of the hub's suite runs and passes, skipping none** (`test/hub/jsonpointer.test.ts`). A
+  failing case is a defect of the library or of the case, and either is an issue at the hub: neither
+  the reader nor the case is bent to pass.
