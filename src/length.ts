@@ -1,3 +1,5 @@
+import { isLongerThan, isShorterThan } from './utf8-length.js';
+
 /** The lengths a parser is given, each of which may be left out. */
 export interface LengthOptions {
   readonly minLength?: number;
@@ -53,44 +55,21 @@ export function settledLengths(options: LengthOptions, usual: number, most: numb
   return Object.freeze({ minLength, maxLength });
 }
 
-/**
- * The UTF-8 bytes of the text, counted no further than past `most`. A lone surrogate, which has no
- * UTF-8, counts three.
- */
-function bytesOf(text: string, most: number): number {
-  let bytes = 0;
-  for (let i = 0; i < text.length && bytes <= most; i++) {
-    const point = text.codePointAt(i) ?? 0;
-    if (point > 0xffff) {
-      bytes += 4;
-      i++;
-    } else {
-      bytes += point < 0x80 ? 1 : point < 0x800 ? 2 : 3;
-    }
-  }
-  return bytes;
-}
-
-/**
- * Whether `text`, a string or its UTF-8, is of more than `most` bytes. A string of `n` units is of
- * `n` to `3n`, so only one between is counted.
- */
-function isLonger(text: string | Uint8Array, most: number): boolean {
-  return (
-    text.length > most ||
-    (typeof text === 'string' && text.length * 3 > most && bytesOf(text, most) > most)
-  );
-}
-
 /** The first length `text` is not of, or `undefined`. */
 export function brokenLength(
   text: string | Uint8Array,
   { minLength, maxLength }: Lengths,
 ): LengthConstraint | undefined {
-  if (minLength !== undefined && !isLonger(text, minLength - 1)) {
+  // Octets are their own count.
+  if (
+    minLength !== undefined &&
+    (typeof text === 'string' ? isShorterThan(text, minLength) : text.length < minLength)
+  ) {
     return 'MIN_LENGTH';
   }
-  return isLonger(text, maxLength) ? 'MAX_LENGTH' : undefined;
+  return (typeof text === 'string' ? isLongerThan(text, maxLength) : text.length > maxLength)
+    ? 'MAX_LENGTH'
+    : undefined;
 }
 
 /** What a text refused for a length is, in words, after the text itself. */

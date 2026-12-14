@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   isValidJsonPointer,
   isValidJsonPointerFragment,
@@ -88,10 +88,6 @@ function expectRefused(reads: Reads, text: string | Uint8Array, constraint: stri
   expect(error).toMatchObject({ name: 'JsonPointerConstraintError', constraint });
   expect(error).not.toHaveProperty('index');
 }
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
 
 describe.each(FORMS)('the length of %s', (_, plain, parserOf, usual, most) => {
   it('is at most the default where no other is given', () => {
@@ -229,18 +225,6 @@ describe('a length in UTF-8 bytes', () => {
     const text = utf8('/€');
     expect(jsonPointerParser({ maxLength: 4 }).parse(text)).toBe('/€');
     expect(jsonPointerParser({ maxLength: 3 }).refusal(text)).toEqual({ constraint: 'MAX_LENGTH' });
-  });
-
-  it('is counted only where the units do not tell, and no further than the limit', () => {
-    const point = vi.spyOn(String.prototype, 'codePointAt');
-    const looks = (text: string): number => {
-      point.mockClear();
-      jsonPointerRefusal(text);
-      return point.mock.calls.length;
-    };
-    expect(looks('€'.repeat(341))).toBe(0);
-    expect(looks('€'.repeat(1025))).toBe(0);
-    expect(looks('€'.repeat(1024))).toBe(342);
   });
 });
 
