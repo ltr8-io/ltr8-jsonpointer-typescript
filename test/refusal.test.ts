@@ -4,6 +4,7 @@ import {
   isValidJsonPointerFragment,
   type JsonPointer,
   jsonPointerFragmentRefusal,
+  type JsonPointerRefusal,
   jsonPointerRefusal,
   JsonPointerSyntaxError,
   type JsonPointerSyntaxRefusal,
@@ -26,7 +27,7 @@ interface Form {
   readonly parse: (text: string | Uint8Array) => JsonPointer;
   readonly tryParse: (text: string | Uint8Array) => JsonPointer | undefined;
   readonly isValid: (text: string | Uint8Array) => boolean;
-  readonly refusal: (text: string | Uint8Array) => JsonPointerSyntaxRefusal | undefined;
+  readonly refusal: (text: string | Uint8Array) => JsonPointerRefusal | undefined;
 }
 
 const TEXT: Form = {
@@ -137,7 +138,7 @@ function held(form: Form, texts: readonly (string | Uint8Array)[]): Record<strin
     expect(answered, shown(text)).toEqual(thrownBy(() => form.parse(text)));
     expect(answered === undefined, shown(text)).toBe(form.isValid(text));
     expect(answered === undefined, shown(text)).toBe(form.tryParse(text) !== undefined);
-    const outcome = answered?.reason ?? 'read';
+    const outcome = answered === undefined ? 'read' : (Object.values(answered)[0] as string);
     seen[outcome] = (seen[outcome] ?? 0) + 1;
   }
   return seen;

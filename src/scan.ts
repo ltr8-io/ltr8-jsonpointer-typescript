@@ -208,7 +208,7 @@ export function scanFragment(text: string | Uint8Array): JsonPointerSyntaxRefusa
   let tildeAt = -1;
   let first = true;
   for (let i = 0; i < length; i++) {
-    let at = i;
+    const at = i;
     const unit = unitAt(text, i);
     let octet: number;
     if (unit === PERCENT) {
@@ -251,10 +251,8 @@ export function scanFragment(text: string | Uint8Array): JsonPointerSyntaxRefusa
       if (--pending > 0) {
         continue;
       }
-      // Beyond ASCII, so neither a separator, a tilde nor an escape's digit: only its place is
-      // judged.
+      // Beyond ASCII, whichever it is: no separator, no tilde and no escape's digit.
       codePoint = 0x80;
-      at = leadAt;
     }
     if (first) {
       first = false;

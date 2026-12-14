@@ -45,4 +45,6 @@ export const NOT_TEXTS: readonly unknown[] = [
   {},
   ['/a'],
   new Uint16Array(2),
+  // An instance of it by its prototype, and no view.
+  Object.create(Uint8Array.prototype),
 ];

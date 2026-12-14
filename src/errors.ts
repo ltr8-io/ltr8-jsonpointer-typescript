@@ -1,4 +1,6 @@
+import { brokenLengthText, type LengthConstraint } from './length.js';
 import { quote } from './quoting.js';
+
 /**
  * What was wrong with a text refused as a JSON Pointer. A text is judged in three layers, and
  * the refusal given is the first in text order of the lowest layer that refuses: the fragment's
@@ -24,9 +26,30 @@ import { quote } from './quoting.js';
 export type JsonPointerSyntaxReason = 'CHARACTER' | 'PERCENT' | 'ENCODING' | 'START' | 'ESCAPE';
 
 /**
- * Why and where a text is not a JSON Pointer in the form read, as data: what
- * `jsonPointerRefusal` and `jsonPointerFragmentRefusal` answer and a
- * {@link JsonPointerSyntaxError} states.
+ * The option of a parser that refused a text for its length, whether or not it is a pointer:
+ * `MIN_LENGTH` where the text is shorter than `minLength`, and `MAX_LENGTH` where it is longer than
+ * `maxLength`.
+ */
+export type JsonPointerConstraint = LengthConstraint;
+
+/**
+ * Which option refused a text, as data: what a refusal function answers and a
+ * {@link JsonPointerConstraintError} states. It names no index, the text being refused whole.
+ */
+export interface JsonPointerConstraintRefusal {
+  /** The option that refused the text. */
+  readonly constraint: JsonPointerConstraint;
+}
+
+/**
+ * Why a text was refused: for its length, or as no JSON Pointer. `'constraint' in refusal` tells
+ * the first, whose text may be a pointer's.
+ */
+export type JsonPointerRefusal = JsonPointerSyntaxRefusal | JsonPointerConstraintRefusal;
+
+/**
+ * Why and where a text is not a JSON Pointer in the form read, as data: what a refusal function
+ * answers and a {@link JsonPointerSyntaxError} states.
  */
 export interface JsonPointerSyntaxRefusal {
   /** Why the text was refused. */
@@ -39,12 +62,12 @@ export interface JsonPointerSyntaxRefusal {
 }
 
 /**
- * Thrown by `parseJsonPointer` and `parseJsonPointerFragment` when the text is not a JSON
- * Pointer in the form read, and by nothing else. {@link reason} and {@link index} say what was
- * wrong and where, and are the same in every port of this library. The message is for reading
- * and may change: it quotes the text as every `ltr8-*` library does,
- * its first 40 code points, escaping each control, format and separator character, a lone
- * surrogate, `"` and `\`, so that no text can break, forge or reorder a line of a log. An octet is quoted as the character of its value.
+ * Thrown by a raising read when the text is not a JSON Pointer in the form read, and by nothing
+ * else. {@link reason} and {@link index} say what was wrong and where, and are the same in every
+ * port of this library. The message is for reading and may change: it quotes the text as every
+ * `ltr8-*` library does, its first 40 code points, escaping each control, format and separator
+ * character, a lone surrogate, `"` and `\`, so that no text can break or forge a line of a log. An
+ * octet is quoted as the character of its value.
  */
 export class JsonPointerSyntaxError extends SyntaxError {
   override readonly name = 'JsonPointerSyntaxError';
@@ -64,6 +87,24 @@ export class JsonPointerSyntaxError extends SyntaxError {
     super(message(reason, index, text));
     this.reason = reason;
     this.index = index;
+  }
+}
+
+/**
+ * Thrown by a raising read when an option refuses the text for its length, and by nothing else.
+ * The text may be a pointer's or not: none of it was read. {@link constraint} names the option, and
+ * the message quotes the text as a {@link JsonPointerSyntaxError}'s does.
+ */
+export class JsonPointerConstraintError extends RangeError {
+  override readonly name = 'JsonPointerConstraintError';
+
+  /** The option that refused the text. */
+  readonly constraint: JsonPointerConstraint;
+
+  /** `limit` is the option's value, which the message states. */
+  constructor(constraint: JsonPointerConstraint, text: string | Uint8Array, limit?: number) {
+    super(`${quote(text)} ${brokenLengthText(constraint, limit)}`);
+    this.constraint = constraint;
   }
 }
 

@@ -174,8 +174,8 @@ publisher fails its last step with E401.
 - Functions over plain data.
 - **A comment says why, never what.** Present tense, current contract: no dates, no "used to", no
   "no longer". An edit deletes the comments it makes untrue.
-- `src/index.ts` is the whole surface, an explicit list, and the one place a comment says what:
-  what a caller may pass and what comes back.
+- `src/index.ts` is the whole surface, an explicit list. Its comment, and that of each exported
+  declaration, says what: what a caller may pass and what comes back.
 - A behaviour is pinned by a test that asserts results exactly, and a fix's test is shown to fail
   without the fix.
 - No literal control, BOM, NEL, LS or PS character and no lone surrogate in source or tests:
@@ -199,15 +199,19 @@ Each is easy to break silently; the test that holds it is named.
   at most 2^53 - 1 (`array-index.test.ts`).
 - **A fragment is judged for its own grammar, then its encoding, then as a pointer**, the first in
   text order of the first layer that refuses (`fragment.test.ts`).
-- **Every refusal has an index**, in what was given: UTF-16 units of a string, octets of a
+- **A text of a length the options refuse is refused before any of it is read**, as a constraint and
+  with no index. A length counts UTF-8 bytes, so that every port refuses the same texts, and by
+  default is at most 1,024 of a pointer and 8,192 of a fragment (`length.test.ts`,
+  `utf8-length.test.ts`).
+- **Every other refusal has an index**, in what was given: UTF-16 units of a string, octets of a
   `Uint8Array`, and in a fragment the character an octet is written in (`refusal.test.ts`,
   `text.test.ts`).
 - **A refusal as data is the one the error carries** (`refusal.test.ts`).
 - **Nothing evaluates a pointer**: the library holds no document, and the surface has no function
   that takes one (`surface.test.ts`).
-- **What a message quotes of a refused text is safe to log**: at most 40 code points, with controls,
-  format characters, line separators and lone surrogates escaped (`quoting.test.ts`,
-  `refusal-message.test.ts`).
+- **What a message quotes of a refused text is safe to log**: at most 40 code points of a string and
+  40 octets of a `Uint8Array`, with controls, format characters, line separators and lone surrogates
+  escaped (`quoting.test.ts`, `refusal-message.test.ts`).
 - **Every case of the hub's suite runs and passes, skipping none** (`test/hub/jsonpointer.test.ts`). A
   failing case is a defect of the library or of the case, and either is an issue at the hub: neither
   the reader nor the case is bent to pass.

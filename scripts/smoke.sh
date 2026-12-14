@@ -27,6 +27,7 @@ import { createRequire } from 'node:module';
 // The surface is what test/surface.test.ts lists, in both forms of the package.
 const expected = [
   'EMPTY_JSON_POINTER',
+  'JsonPointerConstraintError',
   'JsonPointerSyntaxError',
   'isJsonPointerAfterLast',
   'isJsonPointerArrayIndex',
@@ -35,9 +36,11 @@ const expected = [
   'jsonPointerArrayIndex',
   'jsonPointerChild',
   'jsonPointerFragment',
+  'jsonPointerFragmentParser',
   'jsonPointerFragmentRefusal',
   'jsonPointerFromTokens',
   'jsonPointerParent',
+  'jsonPointerParser',
   'jsonPointerRefusal',
   'jsonPointerTokens',
   'parseJsonPointer',
