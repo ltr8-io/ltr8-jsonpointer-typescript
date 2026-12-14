@@ -41,7 +41,7 @@ jsonPointerRefusal('/a~2'); // { reason: 'ESCAPE', index: 2 }
 A `JsonPointer` is its text, a string under a type of its own, so two are the same pointer exactly
 when they are `===`, and one is a key of a `Map` as it stands. `EMPTY_JSON_POINTER`, `''`, is the
 pointer of no token, which names the whole document. A read takes a string, or its UTF-8 octets as
-a `Uint8Array`.
+a `Uint8Array`, one of another realm refused.
 
 Nothing here evaluates a pointer or holds a document: a caller takes the tokens to its own tree,
 and asks of a token whether it indexes an array there (RFC 6901 §4):
@@ -72,6 +72,36 @@ which counts UTF-16 units of a string and octets of a `Uint8Array`:
 
 `jsonPointerRefusal` and `jsonPointerFragmentRefusal` answer the same as frozen data and make no
 error, and a `tryParse` and an `isValid` throw nothing, whatever they are given.
+
+### How long a text may be
+
+| What is read   | Default | At most | Counted in                                                    |
+| -------------- | ------- | ------- | ------------------------------------------------------------- |
+| A pointer      | 1,024   | 8,192   | UTF-8 bytes of the text as it is written: `~0` counts two     |
+| A URI fragment | 8,192   | 65,536  | UTF-8 bytes of the text as it is written: `%C3%A9` counts six |
+
+The limits are this library's and no standard's. A parser takes a longer text:
+
+```ts
+import { jsonPointerParser, jsonPointerRefusal } from '@ltr8/jsonpointer';
+
+const long = `/${'a'.repeat(2000)}`;
+jsonPointerRefusal(long); // { constraint: 'MAX_LENGTH' }
+const parser = jsonPointerParser({ maxLength: 4096 });
+parser.parse(long); // the pointer
+```
+
+`jsonPointerFragmentParser` makes one of a fragment. Each has `parse`, `tryParse`, `isValid` and
+`refusal`. A text longer than the greatest limit is for a reader of one's own.
+
+A text past the limit is refused before any of it is read as a pointer, so it may be one or not. It
+is refused for the constraint `MAX_LENGTH`: a `JsonPointerConstraintError`, a `RangeError` with the
+`constraint` and no index, whose message says `is longer than maxLength, 1024 UTF-8 bytes`. A refusal
+tells it from a malformed text: `'constraint' in refusal`. `minLength` is optional, and refuses a
+shorter text as `MIN_LENGTH`.
+
+Only a text that is read is limited. A pointer made of its tokens, and the text and the fragment
+written of one, may be longer than a read takes.
 
 ## Requirements
 

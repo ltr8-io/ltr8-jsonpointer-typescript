@@ -18,7 +18,9 @@ describe('the surface of the library', () => {
         // The value from its text and from a fragment.
         'isValidJsonPointer',
         'isValidJsonPointerFragment',
+        'jsonPointerFragmentParser',
         'jsonPointerFragmentRefusal',
+        'jsonPointerParser',
         'jsonPointerRefusal',
         'parseJsonPointer',
         'parseJsonPointerFragment',
@@ -29,6 +31,7 @@ describe('the surface of the library', () => {
         'isJsonPointerArrayIndex',
         'jsonPointerArrayIndex',
         // A refusal.
+        'JsonPointerConstraintError',
         'JsonPointerSyntaxError',
       ].sort(),
     );

@@ -7,13 +7,17 @@ import {
   type JsonPointer,
   jsonPointerArrayIndex,
   jsonPointerChild,
+  JsonPointerConstraintError,
   jsonPointerFragment,
+  jsonPointerFragmentParser,
   jsonPointerFragmentRefusal,
   jsonPointerFromTokens,
   jsonPointerParent,
+  jsonPointerParser,
+  type JsonPointerParser,
+  type JsonPointerRefusal,
   jsonPointerRefusal,
   JsonPointerSyntaxError,
-  type JsonPointerSyntaxRefusal,
   jsonPointerTokens,
   parseJsonPointer,
   parseJsonPointerFragment,
@@ -28,6 +32,7 @@ import {
   type HubCase,
   type Json,
   jsonDiffers,
+  judgeOptions,
   judgeRead,
   judgeWrite,
   type Question,
@@ -39,7 +44,8 @@ import {
  * three reads of a pointer's text and the three of a fragment and the refusal answered as data
  * by each form, each of a string and of octets, the two writers over the value read and over
  * the value made from its tokens, each way of making a pointer, and the three questions of a
- * token against an array.
+ * token against an array. A case that states options is asked of a parser made with them, and one
+ * that states none of the plain functions and of a parser made with none.
  *
  * A case's `input` is read as a string and, where it holds no lone surrogate, as its UTF-8
  * octets too, where a refusal's index counts octets. A case's `octets` are read as octets alone:
@@ -51,6 +57,7 @@ import {
  * made.
  */
 
+const LENGTHS = ['min_length', 'max_length'];
 const POINTER_REASONS = { START: true, ESCAPE: true, ENCODING: true };
 
 /** A token holding a lone surrogate is no token, and the writer is refused it. */
@@ -58,55 +65,74 @@ const WRITER_REASONS = ['ENCODING'];
 
 const FORMATS: Readonly<Record<string, Format>> = {
   pointer: {
-    options: [],
+    options: LENGTHS,
     reasons: POINTER_REASONS,
-    constraints: [],
+    constraints: LENGTHS,
+    textConstraints: LENGTHS,
     writes: true,
     writerReasons: WRITER_REASONS,
   },
   fragment: {
-    options: [],
+    options: LENGTHS,
     reasons: { CHARACTER: true, PERCENT: true, ...POINTER_REASONS },
-    constraints: [],
+    constraints: LENGTHS,
+    textConstraints: LENGTHS,
     writes: true,
     writerReasons: WRITER_REASONS,
   },
   'array-index': { options: [], reasons: {}, constraints: [], writes: false },
 };
 
-/** The three reads of one form, and its refusal answered as data. */
-interface Reads {
+/**
+ * A form: what makes a parser of it, the greatest `max_length` of one, the plain functions that
+ * read it, and its writer.
+ */
+interface Form {
   readonly name: string;
-  readonly parse: (text: string | Uint8Array) => JsonPointer;
-  readonly tryParse: (text: string | Uint8Array) => JsonPointer | undefined;
-  readonly isValid: (text: string | Uint8Array) => boolean;
-  /** The name of {@link refusal}. */
-  readonly refusalName: string;
-  readonly refusal: (text: string | Uint8Array) => JsonPointerSyntaxRefusal | undefined;
-  /** The form's writer. */
+  readonly parser: (options?: { minLength?: number; maxLength?: number }) => JsonPointerParser;
+  readonly most: number;
+  readonly plain: Omit<JsonPointerParser, 'options'>;
   readonly write: (pointer: JsonPointer) => string;
 }
 
-const TEXT: Reads = {
+const TEXT: Form = {
   name: 'JsonPointer',
-  parse: parseJsonPointer,
-  tryParse: tryParseJsonPointer,
-  isValid: isValidJsonPointer,
-  refusalName: 'jsonPointerRefusal',
-  refusal: jsonPointerRefusal,
+  parser: jsonPointerParser,
+  most: 8192,
+  plain: {
+    parse: parseJsonPointer,
+    tryParse: tryParseJsonPointer,
+    isValid: isValidJsonPointer,
+    refusal: jsonPointerRefusal,
+  },
   // The value is its text, which `question` holds to the case; this is the writer from tokens.
   write: (pointer) => jsonPointerFromTokens(jsonPointerTokens(pointer)),
 };
 
-const FRAGMENT: Reads = {
+const FRAGMENT: Form = {
   name: 'JsonPointerFragment',
-  parse: parseJsonPointerFragment,
-  tryParse: tryParseJsonPointerFragment,
-  isValid: isValidJsonPointerFragment,
-  refusalName: 'jsonPointerFragmentRefusal',
-  refusal: jsonPointerFragmentRefusal,
+  parser: jsonPointerFragmentParser,
+  most: 65_536,
+  plain: {
+    parse: parseJsonPointerFragment,
+    tryParse: tryParseJsonPointerFragment,
+    isValid: isValidJsonPointerFragment,
+    refusal: jsonPointerFragmentRefusal,
+  },
   write: jsonPointerFragment,
 };
+
+/**
+ * The parser a case's options make, with no `min_length` where `least` is false. What is no number
+ * is the library's to refuse, which fails the case.
+ */
+function parserOf(c: HubCase, form: Form, least = true): JsonPointerParser {
+  const { min_length: minLength, max_length: maxLength } = c.options ?? {};
+  return form.parser({
+    ...(minLength === undefined || !least ? {} : { minLength: minLength as number }),
+    ...(maxLength === undefined ? {} : { maxLength: maxLength as number }),
+  });
+}
 
 /** The tokens a case states, or `undefined` where the value is no array of strings. */
 function tokensOf(value: Json): readonly string[] | undefined {
@@ -121,28 +147,42 @@ function tokensOf(value: Json): readonly string[] | undefined {
  */
 function question(
   c: HubCase,
-  reads: Reads,
+  form: Form,
   text: string | Uint8Array,
   kind: string,
   index: (index: number) => number | undefined,
-): Question<JsonPointer, JsonPointerSyntaxRefusal> {
+): Question<JsonPointer, JsonPointerRefusal> {
+  const reads: [string, Omit<JsonPointerParser, 'options'>][] = [['parser', parserOf(c, form)]];
+  if (c.options === undefined) reads.push(['plain', form.plain]);
+  const each = <T>(
+    entry: string,
+    ask: (read: Omit<JsonPointerParser, 'options'>) => T,
+  ): Record<string, T> =>
+    Object.fromEntries(
+      reads.map(([of, read]) => [`${form.name} ${of} ${entry}(${kind})`, ask(read)]),
+    );
   return {
-    raising: { [`parse${reads.name}(${kind})`]: () => reads.parse(text) },
-    optional: { [`tryParse${reads.name}(${kind})`]: () => reads.tryParse(text) },
-    boolean: { [`isValid${reads.name}(${kind})`]: () => reads.isValid(text) },
+    raising: each('parse', (read) => () => read.parse(text)),
+    optional: each('tryParse', (read) => () => read.tryParse(text)),
+    boolean: each('isValid', (read) => () => read.isValid(text)),
     syntax: (thrown) =>
       thrown instanceof JsonPointerSyntaxError
         ? { reason: thrown.reason, index: index(thrown.index) }
         : undefined,
+    constraint: (thrown) =>
+      thrown instanceof JsonPointerConstraintError ? thrown.constraint.toLowerCase() : undefined,
     differs: (pointer, accepted) =>
       jsonDiffers(jsonPointerTokens(pointer), accepted) ??
       // A pointer has one text, so the pointer read is the text the case writes.
-      (reads === TEXT && pointer !== c.written
+      (form === TEXT && pointer !== c.written
         ? `the pointer ${JSON.stringify(pointer)}, expected ${JSON.stringify(c.written)}`
         : undefined),
-    write: reads.write,
-    refusal: { [`${reads.refusalName}(${kind})`]: () => reads.refusal(text) },
-    refused: (answer) => ({ reason: answer.reason, index: index(answer.index) }),
+    write: form.write,
+    refusal: each('refusal', (read) => () => read.refusal(text)),
+    refused: (answer) =>
+      'constraint' in answer
+        ? { constraint: answer.constraint.toLowerCase() }
+        : { reason: answer.reason, index: index(answer.index) },
   };
 }
 
@@ -173,7 +213,7 @@ function isTokenRefusal(thrown: unknown): boolean {
  */
 function derived(
   c: HubCase,
-  reads: Reads,
+  form: Form,
   pointer: JsonPointer,
   tokens: readonly string[],
 ): string[] {
@@ -189,11 +229,14 @@ function derived(
       );
     }
   }
-  out.push(...judgeWrite(c, () => reads.write(pointer)));
+  out.push(...judgeWrite(c, () => form.write(pointer)));
   if (c.written !== undefined) {
-    const back = reads.tryParse(c.written);
+    // A value a case states may be written longer than its read admits by default.
+    const reader =
+      c.value === undefined ? parserOf(c, form, false) : form.parser({ maxLength: form.most });
+    const back = reader.tryParse(c.written);
     if (back !== pointer) {
-      out.push(`tryParse${reads.name} of the text written read ${JSON.stringify(back)}`);
+      out.push(`the parser of ${form.name} read the text written as ${JSON.stringify(back)}`);
     }
   }
   const parent = jsonPointerParent(pointer);
@@ -217,13 +260,13 @@ function derived(
 }
 
 /** A value the case states: written, or refused by each way of making the pointer. */
-function judgeValue(c: HubCase, reads: Reads, tokens: readonly string[]): string[] {
+function judgeValue(c: HubCase, form: Form, tokens: readonly string[]): string[] {
   if (c.refused !== undefined) {
     return Object.entries(madeEachWay(tokens)).flatMap(([name, make]) =>
-      judgeWrite(c, () => reads.write(make()), isTokenRefusal).map((said) => `${name}: ${said}`),
+      judgeWrite(c, () => form.write(make()), isTokenRefusal).map((said) => `${name}: ${said}`),
     );
   }
-  return derived(c, reads, jsonPointerFromTokens(tokens), tokens);
+  return derived(c, form, jsonPointerFromTokens(tokens), tokens);
 }
 
 function judgeArrayIndex(c: HubCase): string[] {
@@ -244,12 +287,19 @@ function judgeArrayIndex(c: HubCase): string[] {
 
 function judge(c: HubCase): string[] {
   if (c.format === 'array-index') return judgeArrayIndex(c);
-  const reads = c.format === 'fragment' ? FRAGMENT : TEXT;
+  const form = c.format === 'fragment' ? FRAGMENT : TEXT;
+  if (c.refused?.options === true) {
+    return judgeOptions(
+      c,
+      { [`the parser of ${form.name}`]: () => parserOf(c, form) },
+      (thrown) => thrown instanceof RangeError && !(thrown instanceof JsonPointerConstraintError),
+    );
+  }
 
   if (c.value !== undefined) {
     const tokens = tokensOf(c.value);
     if (tokens === undefined) return ['the value is no array of strings'];
-    return judgeValue(c, reads, tokens);
+    return judgeValue(c, form, tokens);
   }
 
   const out: string[] = [];
@@ -258,7 +308,7 @@ function judge(c: HubCase): string[] {
     out.push(
       ...judgeRead(
         c,
-        question(c, reads, text, 'string', (index) => codePointIndex(text, index)),
+        question(c, form, text, 'string', (index) => codePointIndex(text, index)),
       ),
     );
     if (!hasLoneSurrogate(text)) {
@@ -271,7 +321,7 @@ function judge(c: HubCase): string[] {
       out.push(
         ...judgeRead(
           inOctets,
-          question(c, reads, new TextEncoder().encode(text), 'UTF-8', (index) => index),
+          question(c, form, new TextEncoder().encode(text), 'UTF-8', (index) => index),
         ),
       );
     }
@@ -279,7 +329,7 @@ function judge(c: HubCase): string[] {
     out.push(
       ...judgeRead(
         c,
-        question(c, reads, c.octets, 'octets', (index) => index),
+        question(c, form, c.octets, 'octets', (index) => index),
       ),
     );
   } else {
@@ -289,9 +339,9 @@ function judge(c: HubCase): string[] {
   if (c.accepted !== undefined) {
     const tokens = tokensOf(c.accepted);
     if (tokens === undefined) return [...out, 'accepted is no array of strings'];
-    const read = reads.tryParse(text ?? c.octets ?? '');
+    const read = parserOf(c, form).tryParse(text ?? c.octets ?? '');
     if (read === undefined) return out;
-    out.push(...derived(c, reads, read, tokens));
+    out.push(...derived(c, form, read, tokens));
   }
   return out;
 }
