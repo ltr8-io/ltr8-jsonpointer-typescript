@@ -286,6 +286,12 @@ function judgeArrayIndex(c: HubCase): string[] {
   return differs === undefined ? [] : [`the token was answered ${differs}`];
 }
 
+/** `octets` as a view of a larger array, the octets about it such as would continue a pointer. */
+function within(octets: Uint8Array): Uint8Array {
+  const buffer = Uint8Array.from([0x7e, ...octets, 0x30, 0x2f]);
+  return buffer.subarray(1, 1 + octets.length);
+}
+
 function judge(c: HubCase): string[] {
   if (c.format === 'array-index') return judgeArrayIndex(c);
   const form = c.format === 'fragment' ? FRAGMENT : TEXT;
@@ -319,19 +325,18 @@ function judge(c: HubCase): string[] {
         refused?.index === undefined
           ? c
           : { ...c, refused: { ...refused, index: utf8Index(text, refused.index) } };
+      const octets = new TextEncoder().encode(text);
+      const index = (at: number): number => at;
       out.push(
-        ...judgeRead(
-          inOctets,
-          question(c, form, new TextEncoder().encode(text), 'UTF-8', (index) => index),
-        ),
+        ...judgeRead(inOctets, question(c, form, octets, 'UTF-8', index)),
+        ...judgeRead(inOctets, question(c, form, within(octets), 'a view of UTF-8', index)),
       );
     }
   } else if (c.octets !== undefined) {
+    const index = (at: number): number => at;
     out.push(
-      ...judgeRead(
-        c,
-        question(c, form, c.octets, 'octets', (index) => index),
-      ),
+      ...judgeRead(c, question(c, form, c.octets, 'octets', index)),
+      ...judgeRead(c, question(c, form, within(c.octets), 'a view of octets', index)),
     );
   } else {
     return ['the case holds no input, no octets and no value'];
@@ -348,6 +353,6 @@ function judge(c: HubCase): string[] {
 }
 
 /** What the suite comes to at the pinned commit. It changes with the pin. */
-const COUNTS: Counts = { run: 3168, skipped: {} };
+const COUNTS: Counts = { run: 3344, skipped: {} };
 
 describeHubSuite('ltr8-jsonpointer', FORMATS, judge, COUNTS);
