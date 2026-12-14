@@ -24,11 +24,13 @@ import {
   tryParseJsonPointer,
   tryParseJsonPointerFragment,
 } from '../../src/index.js';
+import { describe, expect, it } from 'vitest';
 import {
   codePointIndex,
   describeHubSuite,
   type Format,
   hasLoneSurrogate,
+  hubCases,
   type HubCase,
   type Json,
   jsonDiffers,
@@ -36,6 +38,7 @@ import {
   judgeRead,
   judgeWrite,
   type Question,
+  runSuite,
   utf8Index,
 } from './suite.js';
 
@@ -347,3 +350,13 @@ function judge(c: HubCase): string[] {
 }
 
 describeHubSuite('ltr8-jsonpointer', FORMATS, judge);
+
+/** What the suite holds at the pinned commit: a case that goes missing is seen here. */
+describe("the count of ltr8-jsonpointer's cases", () => {
+  const where = hubCases('ltr8-jsonpointer');
+  it.skipIf('missing' in where)('is 3,168 asked, and none skipped', () => {
+    if ('missing' in where) return;
+    const report = runSuite(where.directory, FORMATS, () => []);
+    expect([report.run, report.skipped]).toEqual([3168, 0]);
+  });
+});
