@@ -22,6 +22,8 @@ import { quote } from './quoting.js';
  * - `START`: the pointer is not empty and its first character is not `/`. The index is 0.
  * - `ESCAPE`: a `~` not followed by `0` or `1`, the end of the text included. The index is the
  *   `~`: in the fragment form, the `%` of a `~` written `%7E`.
+ *
+ * A minor version may add a reason; a caller that matches every reason keeps a default case.
  */
 export type JsonPointerSyntaxReason = 'CHARACTER' | 'PERCENT' | 'ENCODING' | 'START' | 'ESCAPE';
 
@@ -29,6 +31,9 @@ export type JsonPointerSyntaxReason = 'CHARACTER' | 'PERCENT' | 'ENCODING' | 'ST
  * The option of a parser that refused a text for its length, whether or not it is a pointer:
  * `MIN_LENGTH` where the text is shorter than `minLength`, and `MAX_LENGTH` where it is longer than
  * `maxLength`.
+ *
+ * A minor version may add a constraint;
+ * a caller that matches every constraint keeps a default case.
  */
 export type JsonPointerConstraint = LengthConstraint;
 

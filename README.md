@@ -70,6 +70,8 @@ which counts UTF-16 units of a string and octets of a `Uint8Array`:
 | `CHARACTER` | in a fragment, a character RFC 3986's `fragment` does not admit               |
 | `PERCENT`   | in a fragment, a `%` without two hexadecimal digits after it                  |
 
+A minor version may add a reason; a caller that matches every reason keeps a default case.
+
 `jsonPointerRefusal` and `jsonPointerFragmentRefusal` answer the same as frozen data and make no
 error, and a `tryParse` and an `isValid` throw nothing, whatever they are given.
 
@@ -96,9 +98,10 @@ parser.parse(long); // the pointer
 
 A text past the limit is refused before any of it is read as a pointer, so it may be one or not. It
 is refused for the constraint `MAX_LENGTH`: a `JsonPointerConstraintError`, a `RangeError` with the
-`constraint` and no index, whose message says `is longer than maxLength, 1024 UTF-8 bytes`. A refusal
-tells it from a malformed text: `'constraint' in refusal`. `minLength` is optional, and refuses a
-shorter text as `MIN_LENGTH`.
+`constraint` and no index, whose message says `is longer than maxLength, 1024 UTF-8 bytes`. A
+refusal tells it from a malformed text: `'constraint' in refusal`. `minLength` is optional, and
+refuses a shorter text as `MIN_LENGTH`. A minor version may add a constraint; a caller that matches
+every constraint keeps a default case.
 
 Only a text that is read is limited. A pointer made of its tokens, and the text and the fragment
 written of one, may be longer than a read takes.
