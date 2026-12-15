@@ -33,22 +33,6 @@ export function isLowSurrogate(unit: number): boolean {
 }
 
 /**
- * The index of the first surrogate of `text` that is not half of a pair, or `undefined` where
- * the string is a sequence of code points.
- */
-export function loneSurrogateIndex(text: string): number | undefined {
-  for (let i = 0; i < text.length; i++) {
-    const unit = text.charCodeAt(i);
-    if (isHighSurrogate(unit) && i + 1 < text.length && isLowSurrogate(text.charCodeAt(i + 1))) {
-      i++;
-    } else if (unit >= 0xd800 && unit <= 0xdfff) {
-      return i;
-    }
-  }
-  return undefined;
-}
-
-/**
  * Judges a pointer's text in a string. A lone surrogate is answered at once, being of the lower
  * layer; a refusal of the pointer is held, so that a lone surrogate after it is still the one
  * given.
@@ -297,38 +281,4 @@ export function fragmentOctets(text: string | Uint8Array): Uint8Array {
     octets[length++] = unit;
   }
   return octets.subarray(0, length);
-}
-
-/** The string of octets judged to be well-formed UTF-8. */
-export function decodeUtf8(octets: Uint8Array): string {
-  let out = '';
-  let i = 0;
-  while (i < octets.length) {
-    const lead = octets[i] ?? 0;
-    if (lead < 0x80) {
-      out += String.fromCharCode(lead);
-      i++;
-    } else if (lead < 0xe0) {
-      out += String.fromCharCode(((lead & 0x1f) << 6) | continuation(octets, i + 1));
-      i += 2;
-    } else if (lead < 0xf0) {
-      out += String.fromCharCode(
-        ((lead & 0x0f) << 12) | (continuation(octets, i + 1) << 6) | continuation(octets, i + 2),
-      );
-      i += 3;
-    } else {
-      out += String.fromCodePoint(
-        ((lead & 0x07) << 18) |
-          (continuation(octets, i + 1) << 12) |
-          (continuation(octets, i + 2) << 6) |
-          continuation(octets, i + 3),
-      );
-      i += 4;
-    }
-  }
-  return out;
-}
-
-function continuation(octets: Uint8Array, i: number): number {
-  return (octets[i] ?? 0) & 0x3f;
 }

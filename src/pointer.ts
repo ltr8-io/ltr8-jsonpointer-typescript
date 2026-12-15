@@ -1,4 +1,5 @@
-import { isAdmitted, isHighSurrogate, loneSurrogateIndex } from './scan.js';
+import { loneSurrogateIndex } from '@ltr8/unicode-units';
+import { isAdmitted, isHighSurrogate } from './scan.js';
 
 declare const brand: unique symbol;
 
@@ -132,7 +133,7 @@ function escaped(token: string): string {
     throw new TypeError('a token must be a string');
   }
   const lone = loneSurrogateIndex(token);
-  if (lone !== undefined) {
+  if (lone >= 0) {
     throw new RangeError(`a token holds a lone surrogate at index ${String(lone)}`);
   }
   // `~` first: a `/` written first would have its `~1` written `~01`.

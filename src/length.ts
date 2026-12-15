@@ -1,4 +1,4 @@
-import { isLongerThan, isShorterThan } from './utf8-length.js';
+import { isLongerThanUtf8Bytes, isShorterThanUtf8Bytes } from '@ltr8/unicode-units';
 
 /** The lengths a parser is given, each of which may be left out. */
 export interface LengthOptions {
@@ -68,11 +68,13 @@ export function brokenLength(
   // Octets are their own count.
   if (
     minLength !== undefined &&
-    (typeof text === 'string' ? isShorterThan(text, minLength) : text.length < minLength)
+    (typeof text === 'string' ? isShorterThanUtf8Bytes(text, minLength) : text.length < minLength)
   ) {
     return 'MIN_LENGTH';
   }
-  return (typeof text === 'string' ? isLongerThan(text, maxLength) : text.length > maxLength)
+  return (
+    typeof text === 'string' ? isLongerThanUtf8Bytes(text, maxLength) : text.length > maxLength
+  )
     ? 'MAX_LENGTH'
     : undefined;
 }

@@ -1,5 +1,5 @@
+import { quote } from '@ltr8/unicode-units';
 import { brokenLengthText, type LengthConstraint } from './length.js';
-import { quote } from './quoting.js';
 
 /**
  * What was wrong with a text refused as a JSON Pointer. A text is judged in three layers, and
@@ -69,10 +69,12 @@ export interface JsonPointerSyntaxRefusal {
 /**
  * Thrown by a raising read when the text is not a JSON Pointer in the form read, and by nothing
  * else. {@link reason} and {@link index} say what was wrong and where, and are the same in every
- * port of this library. The message is for reading and may change: it quotes the text as every
- * `ltr8-*` library does, its first 40 code points, escaping each control, format and separator
- * character, a lone surrogate, `"` and `\`, so that no text can break or forge a line of a log. An
- * octet is quoted as the character of its value.
+ * port of this library. The message is for reading and may change: it quotes the text by
+ * ltr8-unicode-units' quotation, as every `ltr8-*` library does, its first 40 code points, escaping
+ * each control, separator and invisible character, a lone surrogate, `"` and `\` by a frozen set,
+ * so that no text can break or forge a line of a log, and holds nothing of the text beyond the
+ * quotation. Octets are quoted as the text their UTF-8 encodes, each maximal subpart that is not
+ * UTF-8 one U+FFFD.
  */
 export class JsonPointerSyntaxError extends SyntaxError {
   override readonly name = 'JsonPointerSyntaxError';

@@ -1,3 +1,4 @@
+import { decodeUtf8 } from '@ltr8/unicode-units';
 import {
   JsonPointerConstraintError,
   JsonPointerSyntaxError,
@@ -6,7 +7,7 @@ import {
 } from './errors.js';
 import { brokenLength, settledLengths, type Lengths } from './length.js';
 import { minted, type JsonPointer } from './pointer.js';
-import { decodeUtf8, fragmentOctets, scanFragment, scanOctets, scanText } from './scan.js';
+import { fragmentOctets, scanFragment, scanOctets, scanText } from './scan.js';
 
 /**
  * The lengths a parser admits a text of, each a count of the UTF-8 bytes of the text as it is
