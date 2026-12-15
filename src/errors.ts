@@ -1,4 +1,3 @@
-import { quote } from '@ltr8/unicode-units';
 import { brokenLengthText, type LengthConstraint } from './length.js';
 
 /**
@@ -69,12 +68,9 @@ export interface JsonPointerSyntaxRefusal {
 /**
  * Thrown by a raising read when the text is not a JSON Pointer in the form read, and by nothing
  * else. {@link reason} and {@link index} say what was wrong and where, and are the same in every
- * port of this library. The message is for reading and may change: it quotes the text by
- * ltr8-unicode-units' quotation, as every `ltr8-*` library does, its first 40 code points, escaping
- * each control, separator and invisible character, a lone surrogate, `"` and `\` by a frozen set,
- * so that no text can break or forge a line of a log, and holds nothing of the text beyond the
- * quotation. Octets are quoted as the text their UTF-8 encodes, each maximal subpart that is not
- * UTF-8 one U+FFFD.
+ * port of this library. The message is for reading and may change. It states the reason and the
+ * index and holds nothing of the text, as no field does, so that it is safe to log whatever the
+ * text: a caller that shows the text quotes it itself, with ltr8-unicode-units' `quote`.
  */
 export class JsonPointerSyntaxError extends SyntaxError {
   override readonly name = 'JsonPointerSyntaxError';
@@ -90,8 +86,8 @@ export class JsonPointerSyntaxError extends SyntaxError {
    */
   readonly index: number;
 
-  constructor(reason: JsonPointerSyntaxReason, index: number, text: string | Uint8Array) {
-    super(message(reason, index, text));
+  constructor(reason: JsonPointerSyntaxReason, index: number) {
+    super(message(reason, index));
     this.reason = reason;
     this.index = index;
   }
@@ -99,8 +95,9 @@ export class JsonPointerSyntaxError extends SyntaxError {
 
 /**
  * Thrown by a raising read when an option refuses the text for its length, and by nothing else.
- * The text may be a pointer's or not: none of it was read. {@link constraint} names the option, and
- * the message quotes the text as a {@link JsonPointerSyntaxError}'s does.
+ * The text may be a pointer's or not: none of it was read. {@link constraint} names the option,
+ * and the message states it and its limit and holds nothing of the text, as a
+ * {@link JsonPointerSyntaxError}'s does.
  */
 export class JsonPointerConstraintError extends RangeError {
   override readonly name = 'JsonPointerConstraintError';
@@ -109,28 +106,24 @@ export class JsonPointerConstraintError extends RangeError {
   readonly constraint: JsonPointerConstraint;
 
   /** `limit` is the option's value, which the message states. */
-  constructor(constraint: JsonPointerConstraint, text: string | Uint8Array, limit?: number) {
-    super(`${quote(text)} ${brokenLengthText(constraint, limit)}`);
+  constructor(constraint: JsonPointerConstraint, limit?: number) {
+    super(`the text ${brokenLengthText(constraint, limit)}`);
     this.constraint = constraint;
   }
 }
 
-function message(
-  reason: JsonPointerSyntaxReason,
-  index: number,
-  text: string | Uint8Array,
-): string {
-  const quoted = ` in ${quote(text)}`;
+function message(reason: JsonPointerSyntaxReason, index: number): string {
+  const at = `at index ${String(index)}`;
   switch (reason) {
     case 'CHARACTER':
-      return `expected a character of a URI fragment at index ${String(index)}${quoted}`;
+      return `not a JSON Pointer: the character ${at} is not one a URI fragment admits`;
     case 'PERCENT':
-      return `expected two hexadecimal digits after '%' at index ${String(index)}${quoted}`;
+      return `not a JSON Pointer: the percent sign ${at} lacks two hexadecimal digits after it`;
     case 'ENCODING':
-      return `expected a Unicode character at index ${String(index)}${quoted}`;
+      return `not a JSON Pointer: what is ${at} is no Unicode character`;
     case 'START':
-      return `expected '/' at index ${String(index)}${quoted}`;
+      return `not a JSON Pointer: the character ${at} is not the slash a pointer begins with`;
     case 'ESCAPE':
-      return `expected '0' or '1' after '~' at index ${String(index)}${quoted}`;
+      return `not a JSON Pointer: the tilde ${at} begins no escape`;
   }
 }

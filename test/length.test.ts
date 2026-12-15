@@ -153,12 +153,12 @@ describe.each(FORMS)('the length of %s', (_, plain, parserOf, usual, most) => {
     }
   });
 
-  it('is stated by the message, with no more of the text than any refusal quotes', () => {
+  it('is stated by the message, with nothing of the text', () => {
     expect(thrownBy(() => plain.parse(ofLength(usual + 1)))).toMatchObject({
-      message: `"/${'a'.repeat(39)}..." is longer than maxLength, ${String(usual)} code points`,
+      message: `the text is longer than maxLength, ${String(usual)} code points`,
     });
     expect(thrownBy(() => parserOf({ minLength: 5 }).parse('/a'))).toMatchObject({
-      message: '"/a" is shorter than minLength, 5 code points',
+      message: 'the text is shorter than minLength, 5 code points',
     });
   });
 

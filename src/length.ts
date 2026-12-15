@@ -71,7 +71,7 @@ export function brokenLength(
   return isLongerThanCodePoints(text, maxLength) ? 'MAX_LENGTH' : undefined;
 }
 
-/** What a text refused for a length is, in words, after the text itself. */
+/** What a text refused for a length is, in words, after the words that name the text. */
 export function brokenLengthText(constraint: LengthConstraint, limit: number | undefined): string {
   const said =
     constraint === 'MIN_LENGTH' ? 'is shorter than minLength' : 'is longer than maxLength';

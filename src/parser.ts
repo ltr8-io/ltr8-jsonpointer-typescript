@@ -98,9 +98,9 @@ function parserOf(form: Form, given: JsonPointerParserOptions): JsonPointerParse
       if ('constraint' in refusal) {
         const { constraint } = refusal;
         const limit = constraint === 'MIN_LENGTH' ? options.minLength : options.maxLength;
-        throw new JsonPointerConstraintError(constraint, text, limit);
+        throw new JsonPointerConstraintError(constraint, limit);
       }
-      throw new JsonPointerSyntaxError(refusal.reason, refusal.index, text);
+      throw new JsonPointerSyntaxError(refusal.reason, refusal.index);
     },
     tryParse: (text: string | Uint8Array) =>
       isText(text) && judge(text) === undefined ? form.pointer(text) : undefined,
