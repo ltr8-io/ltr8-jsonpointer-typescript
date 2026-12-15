@@ -1,3 +1,4 @@
+import { decodeUtf8 } from '@ltr8/unicode-units';
 import {
   JsonPointerConstraintError,
   JsonPointerSyntaxError,
@@ -6,12 +7,13 @@ import {
 } from './errors.js';
 import { brokenLength, settledLengths, type Lengths } from './length.js';
 import { minted, type JsonPointer } from './pointer.js';
-import { decodeUtf8, fragmentOctets, scanFragment, scanOctets, scanText } from './scan.js';
+import { fragmentOctets, scanFragment, scanOctets, scanText } from './scan.js';
 
 /**
- * The lengths a parser admits a text of, each a count of the UTF-8 bytes of the text as it is
- * written, its escapes and percent-encodings as they stand: `~0` counts two and `%C3%A9` six. A lone
- * surrogate, which has no UTF-8, counts three, and octets are counted as they are.
+ * The lengths a parser admits a text of, each a count of the code points of the text as it is
+ * written, its escapes and percent-encodings as they stand: `~0` counts two and `%C3%A9` six. A
+ * character beyond U+FFFF counts one, and so does a lone surrogate. Octets are counted as the code
+ * points of their UTF-8, each maximal subpart that is not UTF-8 counting one.
  *
  * - `minLength`: the least length admitted, an integer of 0 or more.
  * - `maxLength`: the greatest, an integer of 0 or more: of a pointer's text at most 8,192, and 1,024
@@ -144,8 +146,8 @@ const FRAGMENT_PARSER = jsonPointerFragmentParser();
  *
  * The text is a string, or its UTF-8 octets in a `Uint8Array`, which is read and not kept. What
  * is no text is refused as `ENCODING`: a lone surrogate in a string, and octets that are not
- * well-formed UTF-8. It is of at most 1,024 UTF-8 bytes, as {@link JsonPointerParserOptions} counts
- * them; {@link jsonPointerParser} makes a parser of another limit.
+ * well-formed UTF-8. It is of at most 1,024 code points, as {@link JsonPointerParserOptions}
+ * counts them; {@link jsonPointerParser} makes a parser of another limit.
  *
  * @returns the pointer, which is the text
  * @throws JsonPointerConstraintError if the text is longer, for `MAX_LENGTH`
@@ -196,7 +198,7 @@ export function jsonPointerRefusal(text: string | Uint8Array): JsonPointerRefusa
  * escape `~0`.
  *
  * The fragment is a string, or its ASCII octets in a `Uint8Array`, which is read and not kept. It is
- * of at most 8,192 UTF-8 bytes; {@link jsonPointerFragmentParser} makes a parser of another limit.
+ * of at most 8,192 code points; {@link jsonPointerFragmentParser} makes a parser of another limit.
  *
  * @returns the pointer, whose text is what the fragment's octets spell
  * @throws JsonPointerConstraintError if the text is longer, for `MAX_LENGTH`

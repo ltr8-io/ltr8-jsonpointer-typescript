@@ -7,8 +7,8 @@ import {
 
 /**
  * A refusal's message can be logged whatever the text: it quotes at most the first 40 code
- * points, and shows each control, format and separator character, a lone surrogate, and the quote
- * and backslash, as its escape.
+ * points, and shows each control, separator and invisible character, a lone surrogate, and the
+ * quote and backslash, as its escape.
  */
 function messageOf(read: () => unknown): string {
   try {
@@ -66,12 +66,12 @@ describe('the message of a refusal', () => {
     expect(messageOf(() => parseJsonPointerFragment(text))).toBe(message);
   });
 
-  it('quotes each octet as the character of its value', () => {
+  it('quotes octets as the text their UTF-8 encodes, what is not UTF-8 as U+FFFD', () => {
     expect(messageOf(() => parseJsonPointer(Uint8Array.of(0x2f, 0x61, 0xc3, 0x28)))).toBe(
-      'expected a Unicode character at index 2 in "/a\u00c3("',
+      'expected a Unicode character at index 2 in "/a\ufffd("',
     );
     expect(messageOf(() => parseJsonPointerFragment(Uint8Array.of(0x2f, 0xc3, 0xa9)))).toBe(
-      'expected a character of a URI fragment at index 1 in "/\u00c3\u00a9"',
+      'expected a character of a URI fragment at index 1 in "/\u00e9"',
     );
     expect(messageOf(() => parseJsonPointer(new Uint8Array(41).fill(0x78)))).toBe(
       `expected '/' at index 0 in "${'x'.repeat(40)}..."`,

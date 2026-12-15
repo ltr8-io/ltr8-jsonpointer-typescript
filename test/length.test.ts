@@ -21,11 +21,19 @@ import {
 import { NOT_TEXTS, utf8 } from './support.js';
 
 /**
- * A text's length is judged before the text is, in UTF-8 bytes, by the plain reads of each form
+ * A text's length is judged before the text is, in code points, by the plain reads of each form
  * at its default and by a parser at the lengths it was made with.
  */
 
 type Reads = Omit<JsonPointerParser, 'options'>;
+
+/** The plain reads of a pointer's text. */
+const PLAIN: Reads = {
+  parse: parseJsonPointer,
+  tryParse: tryParseJsonPointer,
+  isValid: isValidJsonPointer,
+  refusal: jsonPointerRefusal,
+};
 
 /** Each form: the plain reads of it, what makes a parser of it, and its two limits. */
 const FORMS: readonly (readonly [
@@ -35,18 +43,7 @@ const FORMS: readonly (readonly [
   usual: number,
   most: number,
 ])[] = [
-  [
-    'a pointer',
-    {
-      parse: parseJsonPointer,
-      tryParse: tryParseJsonPointer,
-      isValid: isValidJsonPointer,
-      refusal: jsonPointerRefusal,
-    },
-    jsonPointerParser,
-    1024,
-    8192,
-  ],
+  ['a pointer', PLAIN, jsonPointerParser, 1024, 8192],
   [
     'a fragment',
     {
@@ -158,10 +155,10 @@ describe.each(FORMS)('the length of %s', (_, plain, parserOf, usual, most) => {
 
   it('is stated by the message, with no more of the text than any refusal quotes', () => {
     expect(thrownBy(() => plain.parse(ofLength(usual + 1)))).toMatchObject({
-      message: `"/${'a'.repeat(39)}..." is longer than maxLength, ${String(usual)} UTF-8 bytes`,
+      message: `"/${'a'.repeat(39)}..." is longer than maxLength, ${String(usual)} code points`,
     });
     expect(thrownBy(() => parserOf({ minLength: 5 }).parse('/a'))).toMatchObject({
-      message: '"/a" is shorter than minLength, 5 UTF-8 bytes',
+      message: '"/a" is shorter than minLength, 5 code points',
     });
   });
 
@@ -191,40 +188,98 @@ describe.each(FORMS)('the length of %s', (_, plain, parserOf, usual, most) => {
 
 const NOT_A_TEXT = 'text must be a string or a Uint8Array';
 
-describe('a length in UTF-8 bytes', () => {
-  it('is that of the text as it is written, a lone surrogate counting three', () => {
-    for (const [text, bytes] of [
+describe('a length in code points', () => {
+  it('is that of the text as it is written, a pair and a lone surrogate each counting one', () => {
+    for (const [text, codePoints] of [
       ['/\u007f', 2],
-      ['/\u0080', 3],
-      ['/߿', 3],
-      ['/ࠀ', 4],
-      ['/￿', 4],
-      ['/\u{10000}', 5],
-      ['/\u{10ffff}', 5],
-      ['/\ud800', 4],
-      ['/\udfff', 4],
-      ['/\udc00\ud800', 7],
+      ['/\u0080', 2],
+      ['/\u07ff', 2],
+      ['/\u0800', 2],
+      ['/\uffff', 2],
+      ['/\u{10000}', 2],
+      ['/\u{10ffff}', 2],
+      ['/\ud800', 2],
+      ['/\udfff', 2],
+      ['/\udc00\ud800', 3],
       // Of the limit itself, below, before its last character.
-      ['/\u0080a', 4],
+      ['/\u0080a', 3],
       ['/~0', 3],
       ['/%C3%A9', 7],
     ] as const) {
       const said = JSON.stringify(text);
-      const at = jsonPointerParser({ minLength: bytes, maxLength: bytes }).refusal(text);
+      const at = jsonPointerParser({ minLength: codePoints, maxLength: codePoints }).refusal(text);
       expect(at ?? { reason: 'none' }, said).toHaveProperty('reason');
-      expect(jsonPointerParser({ maxLength: bytes - 1 }).refusal(text), said).toEqual({
+      expect(jsonPointerParser({ maxLength: codePoints - 1 }).refusal(text), said).toEqual({
         constraint: 'MAX_LENGTH',
       });
-      expect(jsonPointerParser({ minLength: bytes + 1 }).refusal(text), said).toEqual({
+      expect(jsonPointerParser({ minLength: codePoints + 1 }).refusal(text), said).toEqual({
         constraint: 'MIN_LENGTH',
       });
     }
   });
 
-  it('is the count of octets, where the text is octets', () => {
-    const text = utf8('/€');
-    expect(jsonPointerParser({ maxLength: 4 }).parse(text)).toBe('/€');
-    expect(jsonPointerParser({ maxLength: 3 }).refusal(text)).toEqual({ constraint: 'MAX_LENGTH' });
+  it('admits a text longer in UTF-8 bytes than the limit, and refuses one longer in code points', () => {
+    const parser = jsonPointerParser({ maxLength: 4 });
+    for (const text of ['/\u20ac\u20ac\u20ac', '/\u{1f600}\u{1f600}\u{1f600}']) {
+      expect(parser.parse(text)).toBe(text);
+      expect(parser.parse(utf8(text))).toBe(text);
+    }
+    for (const text of ['/\u20ac\u20ac\u20ac\u20ac', '/\u{1f600}\u{1f600}\u{1f600}\u{1f600}']) {
+      expectRefused(parser, text, 'MAX_LENGTH');
+      expectRefused(parser, utf8(text), 'MAX_LENGTH');
+    }
+    expectRefused(jsonPointerParser({ minLength: 3 }), '/\u{1f600}', 'MIN_LENGTH');
+    expectRefused(jsonPointerParser({ minLength: 3 }), utf8('/\u{1f600}'), 'MIN_LENGTH');
+  });
+
+  it('is of the default as the figure, of characters of any width', () => {
+    const most = `/${'\u20ac'.repeat(1023)}`;
+    expect(parseJsonPointer(most)).toBe(most);
+    expect(parseJsonPointer(utf8(most))).toBe(most);
+    expectRefused(PLAIN, `${most}\u20ac`, 'MAX_LENGTH');
+    expectRefused(PLAIN, utf8(`${most}\u20ac`), 'MAX_LENGTH');
+  });
+
+  it('is that of the text octets encode in UTF-8, a maximal subpart that is not UTF-8 counting one', () => {
+    const text = utf8('/\u20ac');
+    expect(jsonPointerParser({ maxLength: 2 }).parse(text)).toBe('/\u20ac');
+    expect(jsonPointerParser({ maxLength: 1 }).refusal(text)).toEqual({ constraint: 'MAX_LENGTH' });
+    for (const [octets, codePoints] of [
+      // An encoded surrogate is three subparts.
+      [[0x2f, 0xed, 0xa0, 0x80], 4],
+      // A sequence cut short is one.
+      [[0x2f, 0xf0, 0x9f, 0x98], 2],
+      [[0x2f, 0xf0, 0x9f, 0x98, 0x61], 3],
+      [[0x2f, 0xff, 0xfe], 3],
+    ] as const) {
+      const said = JSON.stringify(octets);
+      const bytes = Uint8Array.from(octets);
+      expect(
+        jsonPointerParser({ minLength: codePoints, maxLength: codePoints }).refusal(bytes),
+        said,
+      ).toEqual({
+        reason: 'ENCODING',
+        index: 1,
+      });
+      expect(jsonPointerParser({ maxLength: codePoints - 1 }).refusal(bytes), said).toEqual({
+        constraint: 'MAX_LENGTH',
+      });
+      expect(jsonPointerParser({ minLength: codePoints + 1 }).refusal(bytes), said).toEqual({
+        constraint: 'MIN_LENGTH',
+      });
+    }
+  });
+
+  it('is of a fragment as it is written, before its characters are judged', () => {
+    for (const text of ['/\u20ac', utf8('/\u20ac')]) {
+      expect(jsonPointerFragmentParser({ maxLength: 2 }).refusal(text)).toEqual({
+        reason: 'CHARACTER',
+        index: 1,
+      });
+      expect(jsonPointerFragmentParser({ maxLength: 1 }).refusal(text)).toEqual({
+        constraint: 'MAX_LENGTH',
+      });
+    }
   });
 });
 
@@ -243,13 +298,13 @@ describe('README.md', () => {
     const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
     const rows = [
       ...readme.matchAll(
-        /^\| A (pointer|URI fragment) +\| ([\d,]+) +\| ([\d,]+) +\| UTF-8 bytes/gmu,
+        /^\| A (pointer|URI fragment) +\| ([\d,]+) +\| ([\d,]+) +\| Code points/gmu,
       ),
     ].map(([, form, ...limits]) => [form, ...limits.map((n) => Number(n.replace(',', '')))]);
     expect(rows).toEqual([
       ['pointer', 1024, 8192],
       ['URI fragment', 8192, 65_536],
     ]);
-    expect(readme).toContain('is longer than maxLength, 1024 UTF-8 bytes');
+    expect(readme).toContain('is longer than maxLength, 1024 code points');
   });
 });

@@ -1,9 +1,9 @@
 # @ltr8/jsonpointer — RFC 6901 JSON Pointer
 
 A TypeScript library for the JSON Pointer of RFC 6901. Its runtime dependencies are of the ltr8
-family alone: it may depend on another ltr8 library, and on nothing outside the family. It has none,
-and `scripts/smoke.sh` checks that the archive installs nothing but itself; that check changes with
-the first family dependency.
+family alone: it may depend on another ltr8 library, and on nothing outside the family. It has one,
+`@ltr8/unicode-units`, which counts a text in code points, decodes UTF-8 and quotes a refused text,
+and `scripts/smoke.sh` checks that the archive installs nothing but itself and that.
 
 `README.md` is the account a consumer reads.
 
@@ -200,18 +200,17 @@ Each is easy to break silently; the test that holds it is named.
 - **A fragment is judged for its own grammar, then its encoding, then as a pointer**, the first in
   text order of the first layer that refuses (`fragment.test.ts`).
 - **A text of a length the options refuse is refused before any of it is read**, as a constraint and
-  with no index. A length counts UTF-8 bytes, so that every port refuses the same texts, and by
-  default is at most 1,024 of a pointer and 8,192 of a fragment (`length.test.ts`,
-  `utf8-length.test.ts`).
+  with no index. A length counts code points, so that every port refuses the same texts, and by
+  default is at most 1,024 of a pointer and 8,192 of a fragment (`length.test.ts`).
 - **Every other refusal has an index**, in what was given: UTF-16 units of a string, octets of a
   `Uint8Array`, and in a fragment the character an octet is written in (`refusal.test.ts`,
   `text.test.ts`).
 - **A refusal as data is the one the error carries** (`refusal.test.ts`).
 - **Nothing evaluates a pointer**: the library holds no document, and the surface has no function
   that takes one (`surface.test.ts`).
-- **What a message quotes of a refused text is safe to log**: at most 40 code points of a string and
-  40 octets of a `Uint8Array`, with controls, format characters, line separators and lone surrogates
-  escaped (`quoting.test.ts`, `refusal-message.test.ts`).
+- **What a message quotes of a refused text is ltr8-unicode-units' quotation**, safe to log: at
+  most 40 code points, of a string or of the text a `Uint8Array`'s UTF-8 encodes, escaped by its
+  frozen set, and nothing of the text beyond it (`quoting.test.ts`, `refusal-message.test.ts`).
 - **Every case of the hub's suite runs and passes, skipping none** (`test/hub/jsonpointer.test.ts`).
   The test asserts how many there are. A failing case is a defect of the library or of the case, and
   either is an issue at the hub: neither the reader nor the case is bent to pass.
