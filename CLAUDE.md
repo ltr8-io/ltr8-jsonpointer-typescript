@@ -2,8 +2,8 @@
 
 A TypeScript library for the JSON Pointer of RFC 6901. Its runtime dependencies are of the ltr8
 family alone: it may depend on another ltr8 library, and on nothing outside the family. It has one,
-`@ltr8/unicode-units`, which counts a text in code points, decodes UTF-8 and quotes a refused text,
-and `scripts/smoke.sh` checks that the archive installs nothing but itself and that.
+`@ltr8/unicode-units`, which counts a text in code points and decodes UTF-8, and `scripts/smoke.sh`
+checks that the archive installs nothing but itself and that.
 
 `README.md` is the account a consumer reads.
 
@@ -208,9 +208,11 @@ Each is easy to break silently; the test that holds it is named.
 - **A refusal as data is the one the error carries** (`refusal.test.ts`).
 - **Nothing evaluates a pointer**: the library holds no document, and the surface has no function
   that takes one (`surface.test.ts`).
-- **What a message quotes of a refused text is ltr8-unicode-units' quotation**, safe to log: at
-  most 40 code points, of a string or of the text a `Uint8Array`'s UTF-8 encodes, escaped by its
-  frozen set, and nothing of the text beyond it (`quoting.test.ts`, `refusal-message.test.ts`).
+- **A refusal holds nothing of the input**, and is safe to log: its message states the reason and
+  the index, or the constraint and its limit, and no message, field or cause holds a character or
+  an octet of the text, of a string or of a `Uint8Array`, quoted or otherwise. A caller that shows
+  its text quotes it itself, with ltr8-unicode-units' `quote` (`no-input.test.ts`,
+  `refusal-message.test.ts`).
 - **Every case of the hub's suite runs and passes, skipping none** (`test/hub/jsonpointer.test.ts`).
   The test asserts how many there are. A failing case is a defect of the library or of the case, and
   either is an issue at the hub: neither the reader nor the case is bent to pass.

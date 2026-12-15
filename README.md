@@ -75,6 +75,19 @@ A minor version may add a reason; a caller that matches every reason keeps a def
 `jsonPointerRefusal` and `jsonPointerFragmentRefusal` answer the same as frozen data and make no
 error, and a `tryParse` and an `isValid` throw nothing, whatever they are given.
 
+A refusal holds nothing of the text, and is safe to log whatever the text was. Its message states
+the reason and the index, `not a JSON Pointer: the tilde at index 2 begins no escape`, and no
+message, field or cause holds a character or an octet of the text. A caller that shows the text
+quotes it itself, with `@ltr8/unicode-units`' `quote`:
+
+```ts
+import { quote } from '@ltr8/unicode-units';
+
+const text = '/a~2';
+const refusal = jsonPointerRefusal(text);
+if (refusal !== undefined) console.log(`${quote(text)}: ${JSON.stringify(refusal)}`);
+```
+
 ### How long a text may be
 
 | What is read   | Default | At most | Counted in                                                    |
@@ -98,10 +111,10 @@ parser.parse(long); // the pointer
 
 A text past the limit is refused before any of it is read as a pointer, so it may be one or not. It
 is refused for the constraint `MAX_LENGTH`: a `JsonPointerConstraintError`, a `RangeError` with the
-`constraint` and no index, whose message says `is longer than maxLength, 1024 code points`. A
-refusal tells it from a malformed text: `'constraint' in refusal`. `minLength` is optional, and
-refuses a shorter text as `MIN_LENGTH`. A minor version may add a constraint; a caller that matches
-every constraint keeps a default case.
+`constraint` and no index, whose message says `the text is longer than maxLength, 1024 code points`
+and nothing more of the text. A refusal tells it from a malformed text: `'constraint' in refusal`.
+`minLength` is optional, and refuses a shorter text as `MIN_LENGTH`. A minor version may add a
+constraint; a caller that matches every constraint keeps a default case.
 
 Only a text that is read is limited. A pointer made of its tokens, and the text and the fragment
 written of one, may be longer than a read takes.
@@ -109,8 +122,8 @@ written of one, may be longer than a read takes.
 ## Requirements
 
 - Node 24 or later, or a current browser. The library uses no Node built-in and no DOM API.
-- One dependency, `@ltr8/unicode-units`, of the same family, which counts a text in code points,
-  decodes UTF-8 and quotes a refused text. Nothing outside the family.
+- One dependency, `@ltr8/unicode-units`, of the same family, which counts a text in code points
+  and decodes UTF-8. Nothing outside the family.
 - ESM and CommonJS builds, with type declarations for each.
 
 ## Building

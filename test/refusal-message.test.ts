@@ -1,20 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
+  JsonPointerConstraintError,
+  jsonPointerFragmentParser,
+  jsonPointerParser,
   JsonPointerSyntaxError,
   parseJsonPointer,
   parseJsonPointerFragment,
 } from '../src/index.js';
+import { ascii, utf8 } from './support.js';
 
 /**
- * A refusal's message can be logged whatever the text: it quotes at most the first 40 code
- * points, and shows each control, separator and invisible character, a lone surrogate, and the
- * quote and backslash, as its escape.
+ * A refusal's message states the reason and the index, and a constraint's the option and its
+ * limit, and nothing of the text, so that it can be logged whatever the text: the same text
+ * refused for the same reason at the same index has the same message.
  */
 function messageOf(read: () => unknown): string {
   try {
     read();
   } catch (e) {
-    if (e instanceof JsonPointerSyntaxError) {
+    if (e instanceof JsonPointerSyntaxError || e instanceof JsonPointerConstraintError) {
       return e.message;
     }
     throw e;
@@ -24,57 +28,77 @@ function messageOf(read: () => unknown): string {
 
 describe('the message of a refusal', () => {
   const texts: readonly (readonly [string, string])[] = [
-    ['a', 'expected \'/\' at index 0 in "a"'],
-    ['/a~\n', "expected '0' or '1' after '~' at index 2 in \"/a~\\u000A\""],
-    ['/\ud800', 'expected a Unicode character at index 1 in "/\\uD800"'],
-    ['/~\n[INFO] forged', "expected '0' or '1' after '~' at index 1 in \"/~\\u000A[INFO] forged\""],
-    ['\u202e/a', 'expected \'/\' at index 0 in "\\u202E/a"'],
-    ['"\\', 'expected \'/\' at index 0 in "\\u0022\\u005C"'],
-    ['\u{1d7cf}', 'expected \'/\' at index 0 in "\u{1d7cf}"'],
-    ['\u{e0001}', 'expected \'/\' at index 0 in "\\u{E0001}"'],
-    // Each end of printable ASCII is quoted as it is, and its neighbour outside it escaped.
-    ['\u001f', 'expected \'/\' at index 0 in "\\u001F"'],
-    [' ', 'expected \'/\' at index 0 in " "'],
-    ['~', 'expected \'/\' at index 0 in "~"'],
-    ['\u007f', 'expected \'/\' at index 0 in "\\u007F"'],
-    ['x'.repeat(40), `expected '/' at index 0 in "${'x'.repeat(40)}"`],
-    ['x'.repeat(41), `expected '/' at index 0 in "${'x'.repeat(40)}..."`],
-    // The 40th code point is a pair, which the bound never cuts.
-    [`${'x'.repeat(39)}\u{1d7cf}y`, `expected '/' at index 0 in "${'x'.repeat(39)}\u{1d7cf}..."`],
-    // Past the 40 code points quoted, the index alone says where.
+    ['a', 'not a JSON Pointer: the character at index 0 is not the slash a pointer begins with'],
+    ['/a~\n', 'not a JSON Pointer: the tilde at index 2 begins no escape'],
+    ['/\ud800', 'not a JSON Pointer: what is at index 1 is no Unicode character'],
+    ['/~\n[INFO] forged', 'not a JSON Pointer: the tilde at index 1 begins no escape'],
     [
-      `/${'a'.repeat(1000)}~`,
-      `expected '0' or '1' after '~' at index 1001 in "/${'a'.repeat(39)}..."`,
+      '\u202e/a',
+      'not a JSON Pointer: the character at index 0 is not the slash a pointer begins with',
     ],
+    [`/${'a'.repeat(1000)}~`, 'not a JSON Pointer: the tilde at index 1001 begins no escape'],
   ];
 
-  it.each(texts)('for the text %j names the fault and quotes it safely', (text, message) => {
+  it.each(texts)('for the text %j states the reason and the index', (text, message) => {
     expect(messageOf(() => parseJsonPointer(text))).toBe(message);
   });
 
   const fragments: readonly (readonly [string, string])[] = [
-    ['#/a', 'expected a character of a URI fragment at index 0 in "#/a"'],
-    ['/a b', 'expected a character of a URI fragment at index 2 in "/a b"'],
-    ['/\u00e9', 'expected a character of a URI fragment at index 1 in "/\u00e9"'],
-    ['/%4', 'expected two hexadecimal digits after \'%\' at index 1 in "/%4"'],
-    ['/%C3', 'expected a Unicode character at index 1 in "/%C3"'],
-    ['%41', 'expected \'/\' at index 0 in "%41"'],
-    ['/%7E2', "expected '0' or '1' after '~' at index 1 in \"/%7E2\""],
+    ['#/a', 'not a JSON Pointer: the character at index 0 is not one a URI fragment admits'],
+    ['/a b', 'not a JSON Pointer: the character at index 2 is not one a URI fragment admits'],
+    ['/\u00e9', 'not a JSON Pointer: the character at index 1 is not one a URI fragment admits'],
+    [
+      '/%4',
+      'not a JSON Pointer: the percent sign at index 1 lacks two hexadecimal digits after it',
+    ],
+    ['/%C3', 'not a JSON Pointer: what is at index 1 is no Unicode character'],
+    ['%41', 'not a JSON Pointer: the character at index 0 is not the slash a pointer begins with'],
+    ['/%7E2', 'not a JSON Pointer: the tilde at index 1 begins no escape'],
   ];
 
-  it.each(fragments)('for the fragment %j names the fault and quotes it', (text, message) => {
+  it.each(fragments)('for the fragment %j states the reason and the index', (text, message) => {
     expect(messageOf(() => parseJsonPointerFragment(text))).toBe(message);
   });
 
-  it('quotes octets as the text their UTF-8 encodes, what is not UTF-8 as U+FFFD', () => {
+  it('of octets counts the index in octets', () => {
     expect(messageOf(() => parseJsonPointer(Uint8Array.of(0x2f, 0x61, 0xc3, 0x28)))).toBe(
-      'expected a Unicode character at index 2 in "/a\ufffd("',
+      'not a JSON Pointer: what is at index 2 is no Unicode character',
+    );
+    expect(messageOf(() => parseJsonPointer(utf8('/\u00e9~')))).toBe(
+      'not a JSON Pointer: the tilde at index 3 begins no escape',
     );
     expect(messageOf(() => parseJsonPointerFragment(Uint8Array.of(0x2f, 0xc3, 0xa9)))).toBe(
-      'expected a character of a URI fragment at index 1 in "/\u00e9"',
+      'not a JSON Pointer: the character at index 1 is not one a URI fragment admits',
     );
-    expect(messageOf(() => parseJsonPointer(new Uint8Array(41).fill(0x78)))).toBe(
-      `expected '/' at index 0 in "${'x'.repeat(40)}..."`,
+    expect(messageOf(() => parseJsonPointerFragment(ascii('/a%')))).toBe(
+      'not a JSON Pointer: the percent sign at index 2 lacks two hexadecimal digits after it',
+    );
+  });
+
+  it('of a length states the option and its limit', () => {
+    expect(messageOf(() => parseJsonPointer(`/${'a'.repeat(1024)}`))).toBe(
+      'the text is longer than maxLength, 1024 code points',
+    );
+    expect(messageOf(() => parseJsonPointerFragment(`/${'a'.repeat(8192)}`))).toBe(
+      'the text is longer than maxLength, 8192 code points',
+    );
+    expect(messageOf(() => jsonPointerParser({ minLength: 5 }).parse(utf8('/a')))).toBe(
+      'the text is shorter than minLength, 5 code points',
+    );
+    expect(messageOf(() => jsonPointerFragmentParser({ maxLength: 2 }).parse('/ab'))).toBe(
+      'the text is longer than maxLength, 2 code points',
+    );
+  });
+
+  it('is built from the reason and the index, or the constraint and the limit, alone', () => {
+    expect(new JsonPointerSyntaxError('ESCAPE', 7).message).toBe(
+      'not a JSON Pointer: the tilde at index 7 begins no escape',
+    );
+    expect(new JsonPointerConstraintError('MIN_LENGTH', 3).message).toBe(
+      'the text is shorter than minLength, 3 code points',
+    );
+    expect(new JsonPointerConstraintError('MAX_LENGTH').message).toBe(
+      'the text is longer than maxLength',
     );
   });
 
