@@ -12,7 +12,12 @@ export interface Lengths {
   readonly maxLength: number;
 }
 
-/** The option on a text's length that refuses one, in the order they are judged. */
+/**
+ * The option on a text's length that refuses one, in the order they are judged.
+ *
+ * A minor version may add a constraint;
+ * a caller that matches every constraint keeps a default case.
+ */
 export type LengthConstraint = 'MIN_LENGTH' | 'MAX_LENGTH';
 
 /** A length given, or `undefined`: an integer of 0 to `most`. */
