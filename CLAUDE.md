@@ -2,7 +2,7 @@
 
 A TypeScript library for the JSON Pointer of RFC 6901. Its runtime dependencies are of the ltr8
 family alone: it may depend on another ltr8 library, and on nothing outside the family. It has one,
-`@ltr8/unicode-units`, which counts a text in UTF-8 bytes, decodes UTF-8 and quotes a refused text,
+`@ltr8/unicode-units`, which counts a text in code points, decodes UTF-8 and quotes a refused text,
 and `scripts/smoke.sh` checks that the archive installs nothing but itself and that. Until the units
 library is published, `package.json` takes it by commit,
 `github:ltr8-io/ltr8-unicode-units-typescript#<sha>`, which a release replaces with the published
@@ -203,7 +203,7 @@ Each is easy to break silently; the test that holds it is named.
 - **A fragment is judged for its own grammar, then its encoding, then as a pointer**, the first in
   text order of the first layer that refuses (`fragment.test.ts`).
 - **A text of a length the options refuse is refused before any of it is read**, as a constraint and
-  with no index. A length counts UTF-8 bytes, so that every port refuses the same texts, and by
+  with no index. A length counts code points, so that every port refuses the same texts, and by
   default is at most 1,024 of a pointer and 8,192 of a fragment (`length.test.ts`).
 - **Every other refusal has an index**, in what was given: UTF-16 units of a string, octets of a
   `Uint8Array`, and in a fragment the character an octet is written in (`refusal.test.ts`,

@@ -353,6 +353,6 @@ function judge(c: HubCase): string[] {
 }
 
 /** What the suite comes to at the pinned commit. It changes with the pin. */
-const COUNTS: Counts = { run: 3889, skipped: {} };
+const COUNTS: Counts = { run: 3903, skipped: {} };
 
 describeHubSuite('ltr8-jsonpointer', FORMATS, judge, COUNTS);

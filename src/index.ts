@@ -12,7 +12,7 @@
  * representation of section 5 is a JSON string's own escaping, which a JSON parser reads.
  * Relative JSON Pointer and JSON Patch, RFC 6902, are not here.
  *
- * A text of more UTF-8 bytes than the library's own default, 1,024 for a pointer and 8,192 for a
+ * A text of more code points than the library's own default, 1,024 for a pointer and 8,192 for a
  * fragment, is refused before it is read. A parser made with a `maxLength` takes another. Making a
  * pointer and writing one are not limited.
  *

@@ -36,7 +36,7 @@ describe('a refused text quoted', () => {
     expect(message).toContain(`"\\u0007${'a'.repeat(39)}..."`);
     const long = `/${'a'.repeat(1 << 20)}`;
     expect(messageOf(() => parseJsonPointer(long))).toBe(
-      `${quote(long)} is longer than maxLength, 1024 UTF-8 bytes`,
+      `${quote(long)} is longer than maxLength, 1024 code points`,
     );
   });
 

@@ -79,8 +79,8 @@ error, and a `tryParse` and an `isValid` throw nothing, whatever they are given.
 
 | What is read   | Default | At most | Counted in                                                    |
 | -------------- | ------- | ------- | ------------------------------------------------------------- |
-| A pointer      | 1,024   | 8,192   | UTF-8 bytes of the text as it is written: `~0` counts two     |
-| A URI fragment | 8,192   | 65,536  | UTF-8 bytes of the text as it is written: `%C3%A9` counts six |
+| A pointer      | 1,024   | 8,192   | Code points of the text as it is written: `~0` counts two     |
+| A URI fragment | 8,192   | 65,536  | Code points of the text as it is written: `%C3%A9` counts six |
 
 The limits are this library's and no standard's. A parser takes a longer text:
 
@@ -98,7 +98,7 @@ parser.parse(long); // the pointer
 
 A text past the limit is refused before any of it is read as a pointer, so it may be one or not. It
 is refused for the constraint `MAX_LENGTH`: a `JsonPointerConstraintError`, a `RangeError` with the
-`constraint` and no index, whose message says `is longer than maxLength, 1024 UTF-8 bytes`. A
+`constraint` and no index, whose message says `is longer than maxLength, 1024 code points`. A
 refusal tells it from a malformed text: `'constraint' in refusal`. `minLength` is optional, and
 refuses a shorter text as `MIN_LENGTH`. A minor version may add a constraint; a caller that matches
 every constraint keeps a default case.
@@ -109,7 +109,7 @@ written of one, may be longer than a read takes.
 ## Requirements
 
 - Node 24 or later, or a current browser. The library uses no Node built-in and no DOM API.
-- One dependency, `@ltr8/unicode-units`, of the same family, which counts a text in UTF-8 bytes,
+- One dependency, `@ltr8/unicode-units`, of the same family, which counts a text in code points,
   decodes UTF-8 and quotes a refused text. Nothing outside the family.
 - ESM and CommonJS builds, with type declarations for each.
 
