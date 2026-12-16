@@ -16,7 +16,7 @@
     "rfc6901",
     "json"
   ],
-  "homepage": "https://github.com/ltr8-io/ltr8-jsonpointer-typescript#readme",
+  "homepage": "https://ltr8.io/jsonpointer/typescript/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ltr8-io/ltr8-jsonpointer-typescript.git"
