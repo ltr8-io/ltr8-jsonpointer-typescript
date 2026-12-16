@@ -33,6 +33,7 @@ describe('the surface of the library', () => {
         // A refusal.
         'JsonPointerConstraintError',
         'JsonPointerSyntaxError',
+        'isJsonPointerParserError',
       ].sort(),
     );
   });

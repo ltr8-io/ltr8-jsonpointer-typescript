@@ -72,6 +72,14 @@ which counts UTF-16 units of a string and octets of a `Uint8Array`:
 
 A minor version may add a reason; a caller that matches every reason keeps a default case.
 
+Either error, this or the `JsonPointerConstraintError` of a length (How long a text may be), is a
+`JsonPointerParserError`, the type `JsonPointerSyntaxError | JsonPointerConstraintError`, and
+`isJsonPointerParserError(e)` tells one from any other value: what catching every refusal of a
+read, and no other error, asks. `instanceof` narrows the union to each kind. No refusal of this
+library is a limit, the kind no option moves: a `maxLength` may be raised to its greatest, and a
+text past even that is refused as `MAX_LENGTH`, its `bound` the figure. A minor version may add a
+kind of refusal, as it may a reason, so a caller that narrows over the kinds keeps a default arm.
+
 `jsonPointerRefusal` and `jsonPointerFragmentRefusal` answer the same as frozen data and make no
 error, and a `tryParse` and an `isValid` throw nothing, whatever they are given.
 
@@ -95,28 +103,28 @@ if (refusal !== undefined) console.log(`${quote(text)}: ${JSON.stringify(refusal
 | A pointer      | 1,024   | 8,192   | Code points of the text as it is written: `~0` counts two     |
 | A URI fragment | 8,192   | 65,536  | Code points of the text as it is written: `%C3%A9` counts six |
 
-The limits are this library's and no standard's. A parser takes a longer text:
+The bounds are this library's and no standard's. A parser takes a longer text:
 
 ```ts
 import { jsonPointerParser, jsonPointerRefusal } from '@ltr8/jsonpointer';
 
 const long = `/${'a'.repeat(2000)}`;
-jsonPointerRefusal(long); // { constraint: 'MAX_LENGTH' }
+jsonPointerRefusal(long); // { constraint: 'MAX_LENGTH', bound: 1024 }
 const parser = jsonPointerParser({ maxLength: 4096 });
 parser.parse(long); // the pointer
 ```
 
 `jsonPointerFragmentParser` makes one of a fragment. Each has `parse`, `tryParse`, `isValid` and
-`refusal`. A text longer than the greatest limit is for a reader of one's own.
+`refusal`. A text longer than the greatest bound is for a reader of one's own.
 
-A text past the limit is refused before any of it is read as a pointer, so it may be one or not. It
+A text past the bound is refused before any of it is read as a pointer, so it may be one or not. It
 is refused for the constraint `MAX_LENGTH`: a `JsonPointerConstraintError`, a `RangeError` with the
-`constraint` and no index, whose message says `the text is longer than maxLength, 1024 code points`
+`constraint`, the `bound` it held the text to, the `minLength` or `maxLength`, and no index, whose message says `the text is longer than maxLength, 1024 code points`
 and nothing more of the text. A refusal tells it from a malformed text: `'constraint' in refusal`.
 `minLength` is optional, and refuses a shorter text as `MIN_LENGTH`. A minor version may add a
 constraint; a caller that matches every constraint keeps a default case.
 
-Only a text that is read is limited. A pointer made of its tokens, and the text and the fragment
+Only a text that is read is bounded. A pointer made of its tokens, and the text and the fragment
 written of one, may be longer than a read takes.
 
 ## Requirements

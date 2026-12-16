@@ -14,7 +14,7 @@ import { ascii, generator, utf8 } from './support.js';
 
 /**
  * A refusal holds nothing of the input: no character, no octet, no quotation, no field of the
- * text and no cause. What it says is its reason and its index, or its constraint and the limit
+ * text and no cause. What it says is its reason and its index, or its constraint and the bound
  * the caller gave, and a caller that would show the input has it.
  */
 
@@ -72,8 +72,18 @@ const CASES: readonly (readonly [
     aroundOctets(0xc3, 0x28),
     { reason: 'ENCODING', index: 12 },
   ],
-  ['MAX_LENGTH of a string', [POINTER], `/${SECRET.repeat(100)}`, { constraint: 'MAX_LENGTH' }],
-  ['MAX_LENGTH of octets', [POINTER], utf8(`/${SECRET.repeat(100)}`), { constraint: 'MAX_LENGTH' }],
+  [
+    'MAX_LENGTH of a string',
+    [POINTER],
+    `/${SECRET.repeat(100)}`,
+    { constraint: 'MAX_LENGTH', bound: 1024 },
+  ],
+  [
+    'MAX_LENGTH of octets',
+    [POINTER],
+    utf8(`/${SECRET.repeat(100)}`),
+    { constraint: 'MAX_LENGTH', bound: 1024 },
+  ],
   [
     'CHARACTER of a fragment',
     [FRAGMENT, FRAGMENT_PARSER],
@@ -122,30 +132,35 @@ const CASES: readonly (readonly [
     ascii(around('%7E')),
     { reason: 'ESCAPE', index: 12 },
   ],
-  ['MAX_LENGTH of a fragment', [FRAGMENT], `/${SECRET.repeat(800)}`, { constraint: 'MAX_LENGTH' }],
+  [
+    'MAX_LENGTH of a fragment',
+    [FRAGMENT],
+    `/${SECRET.repeat(800)}`,
+    { constraint: 'MAX_LENGTH', bound: 8192 },
+  ],
   [
     'MIN_LENGTH of a parser',
     [jsonPointerParser({ minLength: 100 }), jsonPointerFragmentParser({ minLength: 100 })],
     `/${SECRET}`,
-    { constraint: 'MIN_LENGTH' },
+    { constraint: 'MIN_LENGTH', bound: 100 },
   ],
   [
     'MIN_LENGTH of a parser, in octets',
     [jsonPointerParser({ minLength: 100 }), jsonPointerFragmentParser({ minLength: 100 })],
     utf8(`/${SECRET}`),
-    { constraint: 'MIN_LENGTH' },
+    { constraint: 'MIN_LENGTH', bound: 100 },
   ],
   [
     'MAX_LENGTH of a parser',
     [jsonPointerParser({ maxLength: 5 }), jsonPointerFragmentParser({ maxLength: 5 })],
     `/${SECRET}`,
-    { constraint: 'MAX_LENGTH' },
+    { constraint: 'MAX_LENGTH', bound: 5 },
   ],
   [
     'MAX_LENGTH of a parser, in octets',
     [jsonPointerParser({ maxLength: 5 }), jsonPointerFragmentParser({ maxLength: 5 })],
     utf8(`/${SECRET}`),
-    { constraint: 'MAX_LENGTH' },
+    { constraint: 'MAX_LENGTH', bound: 5 },
   ],
 ];
 
@@ -188,9 +203,9 @@ describe('a refusal of a secret text', () => {
       expect('cause' in error).toBe(false);
       holdsNoPiece(error);
       if ('constraint' in answered) {
-        expect(Object.keys(answered)).toEqual(['constraint']);
+        expect(Object.keys(answered).sort()).toEqual(['bound', 'constraint']);
         expect(error).toBeInstanceOf(JsonPointerConstraintError);
-        expect(Object.keys(error).sort()).toEqual(['constraint', 'name']);
+        expect(Object.keys(error).sort()).toEqual(['bound', 'constraint', 'name']);
       } else {
         expect(Object.keys(answered).sort()).toEqual(['index', 'reason']);
         expect(error).toBeInstanceOf(JsonPointerSyntaxError);

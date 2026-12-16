@@ -72,8 +72,8 @@ export function brokenLength(
 }
 
 /** What a text refused for a length is, in words, after the words that name the text. */
-export function brokenLengthText(constraint: LengthConstraint, limit: number | undefined): string {
+export function brokenLengthText(constraint: LengthConstraint, bound: number | undefined): string {
   const said =
     constraint === 'MIN_LENGTH' ? 'is shorter than minLength' : 'is longer than maxLength';
-  return limit === undefined ? said : `${said}, ${String(limit)} code points`;
+  return bound === undefined ? said : `${said}, ${String(bound)} code points`;
 }

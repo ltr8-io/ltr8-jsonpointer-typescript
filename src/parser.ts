@@ -2,6 +2,7 @@ import { decodeUtf8 } from '@ltr8/unicode-units';
 import {
   JsonPointerConstraintError,
   JsonPointerSyntaxError,
+  type JsonPointerConstraintRefusal,
   type JsonPointerRefusal,
   type JsonPointerSyntaxRefusal,
 } from './errors.js';
@@ -18,7 +19,7 @@ import { fragmentOctets, scanFragment, scanOctets, scanText } from './scan.js';
  * - `minLength`: the least length admitted, an integer of 0 or more.
  * - `maxLength`: the greatest, an integer of 0 or more: of a pointer's text at most 8,192, and 1,024
  *   where it is not given; of a fragment at most 65,536, and 8,192 where it is not given. They are
- *   the library's own limits and no standard's. The empty text is a pointer, so 0 admits it alone.
+ *   the library's own bounds and no standard's. The empty text is a pointer, so 0 admits it alone.
  */
 export interface JsonPointerParserOptions {
   readonly minLength?: number;
@@ -57,15 +58,15 @@ export interface JsonPointerParser {
 
   /**
    * Why {@link parse} would refuse `text`, as frozen data and without an error made, or `undefined`
-   * where it would return a pointer: the constraint of the `JsonPointerConstraintError`, or the
-   * reason and the index of the `JsonPointerSyntaxError`.
+   * where it would return a pointer: the constraint and the bound of the
+   * `JsonPointerConstraintError`, or the reason and the index of the `JsonPointerSyntaxError`.
    *
    * @throws TypeError if `text` is neither a string nor a `Uint8Array`
    */
   readonly refusal: (text: string | Uint8Array) => JsonPointerRefusal | undefined;
 }
 
-/** A form a pointer is written in: its limits, and how a text of it is judged and then read. */
+/** A form a pointer is written in: its bounds, and how a text of it is judged and then read. */
 interface Form {
   readonly usual: number;
   readonly most: number;
@@ -84,9 +85,15 @@ const FRAGMENT: Form = {
 
 function parserOf(form: Form, given: JsonPointerParserOptions): JsonPointerParser {
   const options: Lengths = settledLengths(given, form.usual, form.most);
-  const judge = (text: string | Uint8Array): JsonPointerRefusal | undefined => {
+  const judge = (
+    text: string | Uint8Array,
+  ): JsonPointerSyntaxRefusal | (JsonPointerConstraintRefusal & { bound: number }) | undefined => {
     const constraint = brokenLength(text, options);
-    return constraint === undefined ? form.scan(text) : { constraint };
+    if (constraint === undefined) {
+      return form.scan(text);
+    }
+    const bound = constraint === 'MIN_LENGTH' ? (options.minLength ?? 0) : options.maxLength;
+    return { constraint, bound };
   };
   return Object.freeze({
     options,
@@ -96,9 +103,7 @@ function parserOf(form: Form, given: JsonPointerParserOptions): JsonPointerParse
         return form.pointer(text);
       }
       if ('constraint' in refusal) {
-        const { constraint } = refusal;
-        const limit = constraint === 'MIN_LENGTH' ? options.minLength : options.maxLength;
-        throw new JsonPointerConstraintError(constraint, limit);
+        throw new JsonPointerConstraintError(refusal.constraint, refusal.bound);
       }
       throw new JsonPointerSyntaxError(refusal.reason, refusal.index);
     },
@@ -147,7 +152,7 @@ const FRAGMENT_PARSER = jsonPointerFragmentParser();
  * The text is a string, or its UTF-8 octets in a `Uint8Array`, which is read and not kept. What
  * is no text is refused as `ENCODING`: a lone surrogate in a string, and octets that are not
  * well-formed UTF-8. It is of at most 1,024 code points, as {@link JsonPointerParserOptions}
- * counts them; {@link jsonPointerParser} makes a parser of another limit.
+ * counts them; {@link jsonPointerParser} makes a parser of another bound.
  *
  * @returns the pointer, which is the text
  * @throws JsonPointerConstraintError if the text is longer, for `MAX_LENGTH`
@@ -176,8 +181,8 @@ export function isValidJsonPointer(text: string | Uint8Array): boolean {
 /**
  * Why and where {@link parseJsonPointer} would refuse `text`, as data and without an error
  * made, or `undefined` where it would return a pointer. No pointer is made. The answer is
- * frozen, and is what the error of {@link parseJsonPointer} states: the constraint of a
- * `JsonPointerConstraintError`, or the reason and the index of a `JsonPointerSyntaxError`, the
+ * frozen, and is what the error of {@link parseJsonPointer} states: the constraint and the bound
+ * of a `JsonPointerConstraintError`, or the reason and the index of a `JsonPointerSyntaxError`, the
  * index counting UTF-16 units of a string and octets of a `Uint8Array`.
  *
  * @throws TypeError if `text` is neither a string nor a `Uint8Array`
@@ -198,7 +203,7 @@ export function jsonPointerRefusal(text: string | Uint8Array): JsonPointerRefusa
  * escape `~0`.
  *
  * The fragment is a string, or its ASCII octets in a `Uint8Array`, which is read and not kept. It is
- * of at most 8,192 code points; {@link jsonPointerFragmentParser} makes a parser of another limit.
+ * of at most 8,192 code points; {@link jsonPointerFragmentParser} makes a parser of another bound.
  *
  * @returns the pointer, whose text is what the fragment's octets spell
  * @throws JsonPointerConstraintError if the text is longer, for `MAX_LENGTH`

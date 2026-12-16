@@ -212,10 +212,15 @@ Each is easy to break silently; the test that holds it is named.
   `Uint8Array`, and in a fragment the character an octet is written in (`refusal.test.ts`,
   `text.test.ts`).
 - **A refusal as data is the one the error carries** (`refusal.test.ts`).
+- **Every refusal of a read is a `JsonPointerParserError`**, a `JsonPointerSyntaxError` or a
+  `JsonPointerConstraintError`, which `isJsonPointerParserError` tells from every other value, and a
+  constraint carries the `bound` it held the text to (`parser-error.test.ts`). No refusal is a
+  limit, the kind no option moves, and the hub's README lists none
+  (`test/hub/jsonpointer.test.ts`).
 - **Nothing evaluates a pointer**: the library holds no document, and the surface has no function
   that takes one (`surface.test.ts`).
 - **A refusal holds nothing of the input**, and is safe to log: its message states the reason and
-  the index, or the constraint and its limit, and no message, field or cause holds a character or
+  the index, or the constraint and its bound, and no message, field or cause holds a character or
   an octet of the text, of a string or of a `Uint8Array`, quoted or otherwise. A caller that shows
   its text quotes it itself, with ltr8-unicode-units' `quote` (`no-input.test.ts`,
   `refusal-message.test.ts`).

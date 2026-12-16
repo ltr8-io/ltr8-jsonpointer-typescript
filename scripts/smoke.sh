@@ -37,6 +37,7 @@ const expected = [
   'JsonPointerSyntaxError',
   'isJsonPointerAfterLast',
   'isJsonPointerArrayIndex',
+  'isJsonPointerParserError',
   'isValidJsonPointer',
   'isValidJsonPointerFragment',
   'jsonPointerArrayIndex',

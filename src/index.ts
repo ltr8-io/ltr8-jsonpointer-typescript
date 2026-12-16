@@ -14,7 +14,7 @@
  *
  * A text of more code points than the library's own default, 1,024 for a pointer and 8,192 for a
  * fragment, is refused before it is read. A parser made with a `maxLength` takes another. Making a
- * pointer and writing one are not limited.
+ * pointer and writing one are not bounded.
  *
  * This is the whole surface, an explicit list.
  */
@@ -58,8 +58,10 @@ export {
 export {
   JsonPointerConstraintError,
   JsonPointerSyntaxError,
+  isJsonPointerParserError,
   type JsonPointerConstraint,
   type JsonPointerConstraintRefusal,
+  type JsonPointerParserError,
   type JsonPointerRefusal,
   type JsonPointerSyntaxReason,
   type JsonPointerSyntaxRefusal,
