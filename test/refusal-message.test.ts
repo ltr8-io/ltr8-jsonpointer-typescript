@@ -11,7 +11,7 @@ import { ascii, utf8 } from './support.js';
 
 /**
  * A refusal's message states the reason and the index, and a constraint's the option and its
- * limit, and nothing of the text, so that it can be logged whatever the text: the same text
+ * bound, and nothing of the text, so that it can be logged whatever the text: the same text
  * refused for the same reason at the same index has the same message.
  */
 function messageOf(read: () => unknown): string {
@@ -75,7 +75,7 @@ describe('the message of a refusal', () => {
     );
   });
 
-  it('of a length states the option and its limit', () => {
+  it('of a length states the option and its bound', () => {
     expect(messageOf(() => parseJsonPointer(`/${'a'.repeat(1024)}`))).toBe(
       'the text is longer than maxLength, 1024 code points',
     );
@@ -90,7 +90,7 @@ describe('the message of a refusal', () => {
     );
   });
 
-  it('is built from the reason and the index, or the constraint and the limit, alone', () => {
+  it('is built from the reason and the index, or the constraint and the bound, alone', () => {
     expect(new JsonPointerSyntaxError('ESCAPE', 7).message).toBe(
       'not a JSON Pointer: the tilde at index 7 begins no escape',
     );

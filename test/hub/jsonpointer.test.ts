@@ -1,3 +1,5 @@
+import { describe, expect, it } from 'vitest';
+
 import {
   EMPTY_JSON_POINTER,
   isJsonPointerAfterLast,
@@ -28,6 +30,7 @@ import {
   codePointIndex,
   type Counts,
   describeHubSuite,
+  hubCases,
   type Format,
   hasLoneSurrogate,
   type HubCase,
@@ -38,6 +41,7 @@ import {
   judgeWrite,
   type Question,
   utf8Index,
+  suiteLimits,
 } from './suite.js';
 
 /**
@@ -356,3 +360,15 @@ function judge(c: HubCase): string[] {
 const COUNTS: Counts = { run: 3903, skipped: {} };
 
 describeHubSuite('ltr8-jsonpointer', FORMATS, judge, COUNTS);
+
+/**
+ * The README's list of limits, mapped onto this library's kinds of refusal: it has no limit kind,
+ * so the list is empty, and no case is refused for a limit.
+ */
+describe(`ltr8-jsonpointer's limits`, () => {
+  const where = hubCases('ltr8-jsonpointer');
+  it.skipIf('missing' in where)('are none, so no case is refused for one', () => {
+    if ('missing' in where) return;
+    expect(suiteLimits(where.directory)).toEqual([]);
+  });
+});

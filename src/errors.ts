@@ -43,6 +43,12 @@ export type JsonPointerConstraint = LengthConstraint;
 export interface JsonPointerConstraintRefusal {
   /** The option that refused the text. */
   readonly constraint: JsonPointerConstraint;
+  /**
+   * The number of code points the text was held to: the `minLength` or `maxLength` the
+   * {@link constraint} names. Every constraint of this library is a length and has one; a
+   * constraint that held no length would leave it absent.
+   */
+  readonly bound?: number;
 }
 
 /**
@@ -95,9 +101,9 @@ export class JsonPointerSyntaxError extends SyntaxError {
 
 /**
  * Thrown by a raising read when an option refuses the text for its length, and by nothing else.
- * The text may be a pointer's or not: none of it was read. {@link constraint} names the option,
- * and the message states it and its limit and holds nothing of the text, as a
- * {@link JsonPointerSyntaxError}'s does.
+ * The text may be a pointer's or not: none of it was read. {@link constraint} names the option
+ * and {@link bound} the length it held the text to, and the message states both and holds nothing
+ * of the text, as a {@link JsonPointerSyntaxError}'s does.
  */
 export class JsonPointerConstraintError extends RangeError {
   override readonly name = 'JsonPointerConstraintError';
@@ -105,11 +111,40 @@ export class JsonPointerConstraintError extends RangeError {
   /** The option that refused the text. */
   readonly constraint: JsonPointerConstraint;
 
-  /** `limit` is the option's value, which the message states. */
-  constructor(constraint: JsonPointerConstraint, limit?: number) {
-    super(`the text ${brokenLengthText(constraint, limit)}`);
+  /**
+   * The number of code points the text was held to: the `minLength` or `maxLength` the
+   * {@link constraint} names. A read always states it; it is absent only from an error made
+   * without one.
+   */
+  declare readonly bound?: number;
+
+  /** `bound` is the option's value, which the message states. */
+  constructor(constraint: JsonPointerConstraint, bound?: number) {
+    super(`the text ${brokenLengthText(constraint, bound)}`);
     this.constraint = constraint;
+    if (bound !== undefined) {
+      this.bound = bound;
+    }
   }
+}
+
+/**
+ * Every error a read of this library raises for its text: a {@link JsonPointerSyntaxError} where
+ * the text is not a pointer in the form read, a {@link JsonPointerConstraintError} where an option
+ * refuses its length. Each keeps its host superclass, `SyntaxError` and `RangeError`, and
+ * {@link isJsonPointerParserError} tells either from any other value.
+ *
+ * A minor version may add a kind of refusal, as it may a reason, so a caller that narrows over the
+ * kinds keeps a default arm.
+ */
+export type JsonPointerParserError = JsonPointerSyntaxError | JsonPointerConstraintError;
+
+/**
+ * Whether `error` is one of the {@link JsonPointerParserError} kinds: what catching every refusal
+ * of a read and no other error asks. It is `instanceof` over the kinds, so it never throws.
+ */
+export function isJsonPointerParserError(error: unknown): error is JsonPointerParserError {
+  return error instanceof JsonPointerSyntaxError || error instanceof JsonPointerConstraintError;
 }
 
 function message(reason: JsonPointerSyntaxReason, index: number): string {
