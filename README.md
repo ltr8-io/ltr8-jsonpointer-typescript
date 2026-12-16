@@ -119,10 +119,11 @@ parser.parse(long); // the pointer
 
 A text past the bound is refused before any of it is read as a pointer, so it may be one or not. It
 is refused for the constraint `MAX_LENGTH`: a `JsonPointerConstraintError`, a `RangeError` with the
-`constraint`, the `bound` it held the text to, the `minLength` or `maxLength`, and no index, whose message says `the text is longer than maxLength, 1024 code points`
-and nothing more of the text. A refusal tells it from a malformed text: `'constraint' in refusal`.
-`minLength` is optional, and refuses a shorter text as `MIN_LENGTH`. A minor version may add a
-constraint; a caller that matches every constraint keeps a default case.
+`constraint`, the `bound` it held the text to, the `minLength` or `maxLength`, and no index, whose
+message says `the text is longer than maxLength, 1024 code points` and nothing more of the text. A
+refusal tells it from a malformed text: `'constraint' in refusal`. `minLength` is optional, and
+refuses a shorter text as `MIN_LENGTH`. A minor version may add a constraint; a caller that matches
+every constraint keeps a default case.
 
 Only a text that is read is bounded. A pointer made of its tokens, and the text and the fragment
 written of one, may be longer than a read takes.
