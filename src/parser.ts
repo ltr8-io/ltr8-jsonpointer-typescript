@@ -17,9 +17,10 @@ import { fragmentOctets, scanFragment, scanOctets, scanText } from './scan.js';
  * points of their UTF-8, each maximal subpart that is not UTF-8 counting one.
  *
  * - `minLength`: the least length admitted, an integer of 0 or more.
- * - `maxLength`: the greatest, an integer of 0 or more: of a pointer's text at most 8,192, and 1,024
- *   where it is not given; of a fragment at most 65,536, and 8,192 where it is not given. They are
- *   the library's own bounds and no standard's. The empty text is a pointer, so 0 admits it alone.
+ * - `maxLength`: the greatest, an integer of 0 or more: of a pointer's text at most 8,192, and
+ *   1,024 where it is not given; of a fragment at most 65,536, and 8,192 where it is not given.
+ *   They are the library's own bounds and no standard's. The empty text is a pointer, so 0 admits
+ *   it alone.
  */
 export interface JsonPointerParserOptions {
   readonly minLength?: number;
@@ -38,7 +39,9 @@ export interface JsonPointerParserOptions {
  * It is frozen, holds no state, and its functions may be called apart from it.
  */
 export interface JsonPointerParser {
-  /** The lengths as decided: each as it was given, and `maxLength` at its default where it was not. */
+  /**
+   * The lengths as decided: each as it was given, and `maxLength` at its default where it was not.
+   */
   readonly options: Readonly<JsonPointerParserOptions & { maxLength: number }>;
 
   /**
@@ -50,7 +53,9 @@ export interface JsonPointerParser {
    */
   readonly parse: (text: string | Uint8Array) => JsonPointer;
 
-  /** The pointer `text` holds, or `undefined` where {@link parse} would throw. It throws nothing. */
+  /**
+   * The pointer `text` holds, or `undefined` where {@link parse} would throw. It throws nothing.
+   */
   readonly tryParse: (text: string | Uint8Array) => JsonPointer | undefined;
 
   /** Whether {@link parse} would return a pointer. It throws nothing. */
@@ -202,8 +207,9 @@ export function jsonPointerRefusal(text: string | Uint8Array): JsonPointerRefusa
  * and any octet may be percent-encoded: `%2F` is a `/` and separates tokens, and `%7E30` is the
  * escape `~0`.
  *
- * The fragment is a string, or its ASCII octets in a `Uint8Array`, which is read and not kept. It is
- * of at most 8,192 code points; {@link jsonPointerFragmentParser} makes a parser of another bound.
+ * The fragment is a string, or its ASCII octets in a `Uint8Array`, which is read and not kept. It
+ * is of at most 8,192 code points; {@link jsonPointerFragmentParser} makes a parser of another
+ * bound.
  *
  * @returns the pointer, whose text is what the fragment's octets spell
  * @throws JsonPointerConstraintError if the text is longer, for `MAX_LENGTH`
