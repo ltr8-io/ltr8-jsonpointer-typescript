@@ -30,7 +30,8 @@ What it gains:
   range is new: 1.0.0 read no part of a larger text. `readValue` folds the tokens into a caller's
   own value through a `JsonPointerValue`, which is new.
 - Its writes `write` of a pointer, `writeParts` of tokens and `writeString` of a text, each
-  answering a string, with `isWritable`, `isWritableParts` and `isWritableString`.
+  answering a string, with `isWritable`, `isWritableParts` and `isWritableString`, which never
+  throw: each answers `false` for what is no value of its kind, where the write throws `TypeError`.
 - `JsonPointerReadRefusal` and `JsonPointerWriteRefusal`, whose methods answer the error a refused
   read or write throws; `JSON_POINTER_READ_REFUSAL` and `JSON_POINTER_WRITE_REFUSAL` are the
   library's. Each is handed the format that refused, then why. A read's are handed the very text

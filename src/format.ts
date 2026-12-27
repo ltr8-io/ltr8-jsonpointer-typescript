@@ -285,15 +285,21 @@ export interface JsonPointerFormat {
    */
   readonly writeString: (text: string) => string;
 
-  /** Whether {@link write} would answer a text. It calls no refusal and makes no error. */
+  /**
+   * Whether {@link write} would answer a text: `false` for what is no pointer, where `write` throws
+   * `TypeError`. It never throws, calls no refusal and makes no error.
+   */
   readonly isWritable: (pointer: JsonPointer) => boolean;
 
-  /** Whether {@link writeParts} would answer a text. It calls no refusal and makes no error. */
+  /**
+   * Whether {@link writeParts} would answer a text: `false` for what is no array of strings. It
+   * never throws, calls no refusal and makes no error.
+   */
   readonly isWritableParts: (tokens: readonly string[]) => boolean;
 
   /**
-   * Whether {@link writeString} would answer a text, which is where {@link isValid} answers true.
-   * It calls no refusal and makes no error.
+   * Whether {@link writeString} would answer a text, which is where {@link isValid} answers true:
+   * `false` for what is no string. It never throws, calls no refusal and makes no error.
    */
   readonly isWritableString: (text: string) => boolean;
 }
@@ -585,17 +591,16 @@ export function jsonPointerFormat(options: JsonPointerFormatOptions = {}): JsonP
       throw writeRefusal.syntax(text, format, refusal.reason, refusal.index);
     },
     isWritable: (pointer: JsonPointer) =>
-      brokenWritten(spelledLength(checkedPointer(pointer))) === undefined,
+      isPointer(pointer) && brokenWritten(spelledLength(pointer)) === undefined,
     isWritableParts: (tokens: readonly string[]) => {
+      if (!isTokens(tokens)) {
+        return false;
+      }
       const pointer = pointerOfTokens(tokens);
       return pointer !== undefined && brokenWritten(spelledLength(pointer)) === undefined;
     },
-    isWritableString: (text: string) => {
-      if (typeof text !== 'string') {
-        throw new TypeError('text must be a string');
-      }
-      return judge(text, 0, text.length) === undefined;
-    },
+    isWritableString: (text: string) =>
+      typeof text === 'string' && judge(text, 0, text.length) === undefined,
   });
   return format;
 }
@@ -704,6 +709,18 @@ function answered<T>(value: T): T {
     throw new TypeError('the value function answered no value');
   }
   return value;
+}
+
+/** Whether a value given as tokens is an array of strings, which a check answers of anything. */
+function isTokens(tokens: unknown): tokens is readonly string[] {
+  return (
+    Array.isArray(tokens) && (tokens as readonly unknown[]).every((t) => typeof t === 'string')
+  );
+}
+
+/** Whether a value given as a pointer is a pointer's text, which a check answers of anything. */
+function isPointer(pointer: unknown): pointer is JsonPointer {
+  return typeof pointer === 'string' && scanText(pointer) === undefined;
 }
 
 function checkedTokens(tokens: unknown): void {

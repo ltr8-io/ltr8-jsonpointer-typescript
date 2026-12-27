@@ -128,6 +128,9 @@ A fold that answers `null` or `undefined` is the caller's fault, and throws a `T
 | `writeString(text)`                                 | `text` itself, where `readString` reads it        |
 | `isWritable`, `isWritableParts`, `isWritableString` | whether the write would answer                    |
 
+A check never throws: it answers `false` for what is no pointer, no array of strings or no string,
+where the write of the same throws a `TypeError`.
+
 A write answers a `string`, which the caller appends where it will; a refused write throws and
 answers nothing. A pointer has one text in each form: in the text form the pointer itself, and in
 the fragment form its UTF-8, each octet RFC 3986's `fragment` admits written as itself and every
@@ -226,6 +229,12 @@ that matches every constraint keeps a default case.
 
 A write is bounded as a read is. A pointer made of its tokens, and its fragment written by
 `jsonPointerFragment`, are not.
+
+### Figures
+
+Every figure is a `number`, since every value one can take is a safe integer: an index, `from` and
+`to`, a length and a bound, each at most 65,536. No figure is a `bigint`. No refusal of this
+library has an absent index: each syntax refusal names where it is.
 
 ## From 1.0
 

@@ -336,18 +336,19 @@ describe('the writes', () => {
     expect(TEXT.isWritableParts(['a'.repeat(1024)])).toBe(false);
   });
 
-  it('refuse what is no value of their type with TypeError', () => {
-    for (const value of [undefined, null, 5, 'a', '/~', '/\ud800']) {
-      expect(() => TEXT.write(value as unknown as JsonPointer)).toThrow(TypeError);
-      expect(() => TEXT.isWritable(value as unknown as JsonPointer)).toThrow(TypeError);
+  it('throw TypeError from a write of what is no value, and answer false from a check', () => {
+    // A string cast to the brand that is no pointer is the forged value of the right shape.
+    for (const value of [undefined, null, 5, {}, ['/a'], 'a', '/~', '/\ud800']) {
+      expect(() => TEXT.write(value as JsonPointer)).toThrow(TypeError);
+      expect(TEXT.isWritable(value as JsonPointer)).toBe(false);
     }
-    for (const tokens of [undefined, '/a', [1], [undefined]]) {
-      expect(() => TEXT.writeParts(tokens as unknown as string[])).toThrow(TypeError);
-      expect(() => TEXT.isWritableParts(tokens as unknown as string[])).toThrow(TypeError);
+    for (const tokens of [undefined, null, 5, {}, '/a', [1], [undefined], ['a', null]]) {
+      expect(() => TEXT.writeParts(tokens as string[])).toThrow(TypeError);
+      expect(TEXT.isWritableParts(tokens as string[])).toBe(false);
     }
-    for (const text of [undefined, 5, utf8('/a')]) {
-      expect(() => TEXT.writeString(text as unknown as string)).toThrow(TypeError);
-      expect(() => TEXT.isWritableString(text as unknown as string)).toThrow(TypeError);
+    for (const text of [undefined, null, 5, {}, ['/a'], utf8('/a')]) {
+      expect(() => TEXT.writeString(text as string)).toThrow(TypeError);
+      expect(TEXT.isWritableString(text as string)).toBe(false);
     }
   });
 });
