@@ -27,7 +27,7 @@ import { brokenLengthText, type LengthConstraint } from './length.js';
 export type JsonPointerSyntaxReason = 'CHARACTER' | 'PERCENT' | 'ENCODING' | 'START' | 'ESCAPE';
 
 /**
- * The option of a parser that refused a text for its length, whether or not it is a pointer:
+ * The option of a format that refused a text for its length, whether or not it is a pointer:
  * `MIN_LENGTH` where the text is shorter than `minLength`, and `MAX_LENGTH` where it is longer than
  * `maxLength`.
  *
@@ -36,31 +36,7 @@ export type JsonPointerSyntaxReason = 'CHARACTER' | 'PERCENT' | 'ENCODING' | 'ST
  */
 export type JsonPointerConstraint = LengthConstraint;
 
-/**
- * Which option refused a text, as data: what a refusal function answers and a
- * {@link JsonPointerConstraintError} states. It names no index, the text being refused whole.
- */
-export interface JsonPointerConstraintRefusal {
-  /** The option that refused the text. */
-  readonly constraint: JsonPointerConstraint;
-  /**
-   * The number of code points the text was held to: the `minLength` or `maxLength` the
-   * {@link constraint} names. Every constraint of this library is a length and has one; a
-   * constraint that held no length would leave it absent.
-   */
-  readonly bound?: number;
-}
-
-/**
- * Why a text was refused: for its length, or as no JSON Pointer. `'constraint' in refusal` tells
- * the first, whose text may be a pointer's.
- */
-export type JsonPointerRefusal = JsonPointerSyntaxRefusal | JsonPointerConstraintRefusal;
-
-/**
- * Why and where a text is not a JSON Pointer in the form read, as data: what a refusal function
- * answers and a {@link JsonPointerSyntaxError} states.
- */
+/** Why and where a text is not a JSON Pointer in the form read, as data, inside the library. */
 export interface JsonPointerSyntaxRefusal {
   /** Why the text was refused. */
   readonly reason: JsonPointerSyntaxReason;
@@ -72,8 +48,9 @@ export interface JsonPointerSyntaxRefusal {
 }
 
 /**
- * Thrown by a raising read when the text is not a JSON Pointer in the form read, and by nothing
- * else. {@link reason} and {@link index} say what was wrong and where, and are the same in every
+ * Thrown by a format's read refusal of no caller's, `JSON_POINTER_READ_REFUSAL`, where the text
+ * is not a JSON Pointer in the form read, and by its write refusal, where a text given to
+ * `writeString` is not. {@link reason} and {@link index} say what was wrong and where, and are the same in every
  * port of this library. The message is for reading and may change. It states the reason and the
  * index and holds nothing of the text, as no field does, so that it is safe to log whatever the
  * text: a caller that shows the text quotes it itself, with ltr8-unicode-units' `quote`.
@@ -100,8 +77,9 @@ export class JsonPointerSyntaxError extends SyntaxError {
 }
 
 /**
- * Thrown by a raising read when an option refuses the text for its length, and by nothing else.
- * The text may be a pointer's or not: none of it was read. {@link constraint} names the option
+ * Thrown by a format's refusals of no caller's where an option refuses the text for its length: of
+ * a text read, which may be a pointer's or not, since none of it was read; and of a text a write
+ * would answer. {@link constraint} names the option
  * and {@link bound} the length it held the text to, and the message states both and holds nothing
  * of the text, as a {@link JsonPointerSyntaxError}'s does.
  */
@@ -129,7 +107,7 @@ export class JsonPointerConstraintError extends RangeError {
 }
 
 /**
- * Every error a read of this library raises for its text: a {@link JsonPointerSyntaxError} where
+ * Every error a format's read refusal of no caller's raises for its text: a {@link JsonPointerSyntaxError} where
  * the text is not a pointer in the form read, a {@link JsonPointerConstraintError} where an option
  * refuses its length. Each keeps its host superclass, `SyntaxError` and `RangeError`, and
  * {@link isJsonPointerParserError} tells either from any other value.
@@ -160,5 +138,34 @@ function message(reason: JsonPointerSyntaxReason, index: number): string {
       return `not a JSON Pointer: the character ${at} is not the slash a pointer begins with`;
     case 'ESCAPE':
       return `not a JSON Pointer: the tilde ${at} begins no escape`;
+  }
+}
+
+/**
+ * What a value has that no form spells, so that a format cannot write it:
+ *
+ * - `LONE_SURROGATE`: a token holds a surrogate that is not half of a pair, which is no character
+ *   and has no UTF-8.
+ *
+ * A minor version may add a reason; a caller that matches every reason keeps a default case.
+ */
+export type JsonPointerTextReason = 'LONE_SURROGATE';
+
+/**
+ * Thrown by a format's write refusal of no caller's, `JSON_POINTER_WRITE_REFUSAL`, where a write of
+ * tokens is given a value no form spells, and by nothing else. {@link reason} says what; the
+ * message states it and holds nothing of the value.
+ */
+export class JsonPointerTextError extends RangeError {
+  override readonly name = 'JsonPointerTextError';
+
+  /** What the value has that no form spells. */
+  readonly reason: JsonPointerTextReason;
+
+  constructor(reason: JsonPointerTextReason) {
+    super(
+      'the value has no JSON Pointer text: a token holds a surrogate that is not half of a pair',
+    );
+    this.reason = reason;
   }
 }

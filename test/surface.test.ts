@@ -15,17 +15,12 @@ describe('the surface of the library', () => {
         'jsonPointerFromTokens',
         'jsonPointerParent',
         'jsonPointerTokens',
-        // The value from its text and from a fragment.
-        'isValidJsonPointer',
-        'isValidJsonPointerFragment',
-        'jsonPointerFragmentParser',
-        'jsonPointerFragmentRefusal',
-        'jsonPointerParser',
-        'jsonPointerRefusal',
-        'parseJsonPointer',
-        'parseJsonPointerFragment',
-        'tryParseJsonPointer',
-        'tryParseJsonPointerFragment',
+        // The format: a pointer read and written, and the refusals of no caller's.
+        'FRAGMENT_JSON_POINTER_FORMAT',
+        'JSON_POINTER_READ_REFUSAL',
+        'JSON_POINTER_WRITE_REFUSAL',
+        'STANDARD_JSON_POINTER_FORMAT',
+        'jsonPointerFormat',
         // A token against an array.
         'isJsonPointerAfterLast',
         'isJsonPointerArrayIndex',
@@ -33,6 +28,7 @@ describe('the surface of the library', () => {
         // A refusal.
         'JsonPointerConstraintError',
         'JsonPointerSyntaxError',
+        'JsonPointerTextError',
         'isJsonPointerParserError',
       ].sort(),
     );

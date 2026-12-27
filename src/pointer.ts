@@ -14,9 +14,9 @@ declare const brand: unique symbol;
  * a `Set` as it stands, and it is written wherever text is. It holds no lone surrogate, so its
  * UTF-8 is well formed.
  *
- * Only a parse (`parseJsonPointer`, `parseJsonPointerFragment` and their `tryParse`),
- * {@link jsonPointerFromTokens}, {@link jsonPointerChild} and {@link jsonPointerParent} make
- * one, and the type says so: a string that came from none of them is not assignable to it.
+ * Only a read of a format (`read`, `tryRead`), {@link jsonPointerFromTokens},
+ * {@link jsonPointerChild} and {@link jsonPointerParent} make one, and the type says so: a string
+ * that came from none of them is not assignable to it.
  */
 export type JsonPointer = string & { readonly [brand]: true };
 
@@ -123,6 +123,30 @@ export function jsonPointerFragment(pointer: JsonPointer): string {
   return run === 0 ? pointer : out + pointer.slice(run);
 }
 
+/**
+ * The length of {@link jsonPointerFragment}'s fragment of `pointer`, in code points, which are
+ * each of ASCII: an admitted character one, and three for each octet of the UTF-8 of every other.
+ */
+export function fragmentLength(pointer: JsonPointer): number {
+  let length = 0;
+  for (let i = 0; i < pointer.length; i++) {
+    const unit = pointer.charCodeAt(i);
+    if (isAdmitted(unit)) {
+      length += 1;
+    } else if (unit < 0x80) {
+      length += 3;
+    } else if (unit < 0x800) {
+      length += 6;
+    } else if (isHighSurrogate(unit)) {
+      length += 12;
+      i++;
+    } else {
+      length += 9;
+    }
+  }
+  return length;
+}
+
 function percent(octet: number): string {
   return `%${DIGITS.charAt(octet >> 4)}${DIGITS.charAt(octet & 0xf)}`;
 }
@@ -136,6 +160,11 @@ function escaped(token: string): string {
   if (lone >= 0) {
     throw new RangeError(`a token holds a lone surrogate at index ${String(lone)}`);
   }
+  return escapedToken(token);
+}
+
+/** A token as a pointer's text writes it, a string its caller has judged. */
+export function escapedToken(token: string): string {
   // `~` first: a `/` written first would have its `~1` written `~01`.
   return token.includes('~') || token.includes('/')
     ? token.replaceAll('~', '~0').replaceAll('/', '~1')

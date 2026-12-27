@@ -1,21 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   isJsonPointerParserError,
-  isValidJsonPointer,
-  isValidJsonPointerFragment,
   JsonPointerConstraintError,
-  jsonPointerFragmentParser,
-  jsonPointerFragmentRefusal,
-  jsonPointerParser,
+  jsonPointerFormat,
   type JsonPointerParserError,
-  jsonPointerRefusal,
   JsonPointerSyntaxError,
-  parseJsonPointer,
-  parseJsonPointerFragment,
-  tryParseJsonPointer,
-  tryParseJsonPointerFragment,
 } from '../src/index.js';
-import { utf8 } from './support.js';
+import { utf8, FRAGMENT, POINTER, fragmentFormat, refusalOf } from './support.js';
 
 /**
  * Every refusal of a read is one of the kinds of `JsonPointerParserError`, each keeping its host
@@ -42,25 +33,25 @@ describe('a syntax refusal', () => {
   it.each(['a', utf8('a')])(
     'is a JsonPointerSyntaxError, a SyntaxError, through every entry point: %j',
     (text) => {
-      for (const parse of [parseJsonPointer, parseJsonPointerFragment]) {
+      for (const parse of [POINTER.read, FRAGMENT.read]) {
         const error = thrown(() => parse(text));
         expect(error).toBeInstanceOf(JsonPointerSyntaxError);
         expect(error).toBeInstanceOf(SyntaxError);
         expect(isJsonPointerParserError(error)).toBe(true);
         expect(said(error as JsonPointerParserError)).toBe('START 0');
       }
-      for (const parser of [jsonPointerParser({ maxLength: 8 }), jsonPointerFragmentParser()]) {
-        expect(thrown(() => parser.parse(text))).toBeInstanceOf(JsonPointerSyntaxError);
-        expect(parser.tryParse(text)).toBeUndefined();
+      for (const parser of [jsonPointerFormat({ maxLength: 8 }), fragmentFormat()]) {
+        expect(thrown(() => parser.read(text))).toBeInstanceOf(JsonPointerSyntaxError);
+        expect(parser.tryRead(text)).toBeUndefined();
         expect(parser.isValid(text)).toBe(false);
-        expect(parser.refusal(text)).toStrictEqual({ reason: 'START', index: 0 });
+        expect(refusalOf(parser, text)).toStrictEqual({ reason: 'START', index: 0 });
       }
-      expect(tryParseJsonPointer(text)).toBeUndefined();
-      expect(tryParseJsonPointerFragment(text)).toBeUndefined();
-      expect(isValidJsonPointer(text)).toBe(false);
-      expect(isValidJsonPointerFragment(text)).toBe(false);
-      expect(jsonPointerRefusal(text)).toStrictEqual({ reason: 'START', index: 0 });
-      expect(jsonPointerFragmentRefusal(text)).toStrictEqual({ reason: 'START', index: 0 });
+      expect(POINTER.tryRead(text)).toBeUndefined();
+      expect(FRAGMENT.tryRead(text)).toBeUndefined();
+      expect(POINTER.isValid(text)).toBe(false);
+      expect(FRAGMENT.isValid(text)).toBe(false);
+      expect(refusalOf(POINTER, text)).toStrictEqual({ reason: 'START', index: 0 });
+      expect(refusalOf(FRAGMENT, text)).toStrictEqual({ reason: 'START', index: 0 });
     },
   );
 });
@@ -75,16 +66,16 @@ describe('a constraint refusal', () => {
     'by %j is a JsonPointerConstraintError, a RangeError, with its bound, of a text and of octets',
     (options, pointer, constraint, bound) => {
       const expected = { constraint, bound };
-      for (const parser of [jsonPointerParser(options), jsonPointerFragmentParser(options)]) {
+      for (const parser of [jsonPointerFormat(options), fragmentFormat(options)]) {
         for (const text of [pointer, utf8(pointer)]) {
-          const error = thrown(() => parser.parse(text));
+          const error = thrown(() => parser.read(text));
           expect(error).toBeInstanceOf(JsonPointerConstraintError);
           expect(error).toBeInstanceOf(RangeError);
           expect(isJsonPointerParserError(error)).toBe(true);
           expect(error).toMatchObject(expected);
           expect(said(error as JsonPointerParserError)).toBe(`${constraint} ${String(bound)}`);
-          expect(parser.refusal(text)).toStrictEqual(expected);
-          expect(parser.tryParse(text)).toBeUndefined();
+          expect(refusalOf(parser, text)).toStrictEqual(expected);
+          expect(parser.tryRead(text)).toBeUndefined();
           expect(parser.isValid(text)).toBe(false);
         }
       }
@@ -93,16 +84,16 @@ describe('a constraint refusal', () => {
 
   it('past the default carries the default as its bound, of a pointer and of a fragment', () => {
     for (const [parse, refusal, bound] of [
-      [parseJsonPointer, jsonPointerRefusal, 1024],
-      [parseJsonPointerFragment, jsonPointerFragmentRefusal, 8192],
+      [POINTER.read, (text: string | Uint8Array) => refusalOf(POINTER, text), 1024],
+      [FRAGMENT.read, (text: string | Uint8Array) => refusalOf(FRAGMENT, text), 8192],
     ] as const) {
       const text = `/${'a'.repeat(bound)}`;
       const expected = { constraint: 'MAX_LENGTH', bound };
       expect(refusal(text)).toStrictEqual(expected);
       expect(thrown(() => parse(text))).toMatchObject(expected);
     }
-    expect(tryParseJsonPointer(`/${'a'.repeat(1024)}`)).toBeUndefined();
-    expect(isValidJsonPointerFragment(`/${'a'.repeat(8192)}`)).toBe(false);
+    expect(POINTER.tryRead(`/${'a'.repeat(1024)}`)).toBeUndefined();
+    expect(FRAGMENT.isValid(`/${'a'.repeat(8192)}`)).toBe(false);
   });
 
   it('has no bound where it is made without one', () => {
@@ -117,9 +108,9 @@ describe('isJsonPointerParserError', () => {
       new Error('x'),
       new RangeError('x'),
       new SyntaxError('x'),
-      thrown(() => parseJsonPointer(42 as unknown as string)),
-      thrown(() => jsonPointerParser({ maxLength: -1 })),
-      jsonPointerRefusal('a'),
+      thrown(() => POINTER.read(42 as unknown as string)),
+      thrown(() => jsonPointerFormat({ maxLength: -1 })),
+      refusalOf(POINTER, 'a'),
       'JsonPointerSyntaxError',
       0,
       null,

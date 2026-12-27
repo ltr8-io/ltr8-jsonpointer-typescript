@@ -6,26 +6,25 @@ import {
   jsonPointerFromTokens,
   jsonPointerParent,
   jsonPointerTokens,
-  parseJsonPointer,
-  parseJsonPointerFragment,
 } from '../src/index.js';
+import { FRAGMENT, POINTER } from './support.js';
 
 /** The value: its tokens, when two are the same pointer, its parent and a child, and its text. */
 describe('a pointer', () => {
   it('is the same pointer whatever it was read from or made of', () => {
     const pointer = jsonPointerFromTokens(['a/b', '~', '']);
     expect(pointer).toBe('/a~1b/~0/');
-    expect(parseJsonPointer('/a~1b/~0/')).toBe(pointer);
-    expect(parseJsonPointerFragment('/a~1b/%7E0/')).toBe(pointer);
+    expect(POINTER.read('/a~1b/~0/')).toBe(pointer);
+    expect(FRAGMENT.read('/a~1b/%7E0/')).toBe(pointer);
     expect(jsonPointerFromTokens(['a'])).not.toBe(jsonPointerFromTokens(['a', '']));
     expect(jsonPointerFromTokens([''])).not.toBe(EMPTY_JSON_POINTER);
     expect(jsonPointerFromTokens([])).toBe(EMPTY_JSON_POINTER);
   });
 
   it('is a key of a Map and a member of a Set as it stands', () => {
-    const held = new Map<JsonPointer, number>([[parseJsonPointer('/a/0'), 1]]);
+    const held = new Map<JsonPointer, number>([[POINTER.read('/a/0'), 1]]);
     expect(held.get(jsonPointerFromTokens(['a', '0']))).toBe(1);
-    expect(new Set([parseJsonPointer('/a'), parseJsonPointerFragment('/%61')]).size).toBe(1);
+    expect(new Set([POINTER.read('/a'), FRAGMENT.read('/%61')]).size).toBe(1);
   });
 
   it('does not keep the tokens it is made of, and gives a new array of them each time', () => {
@@ -73,19 +72,19 @@ describe('a pointer', () => {
   });
 
   it('has a parent without its last token, and the pointer of no token has none', () => {
-    const pointer = parseJsonPointer('/a/b');
+    const pointer = POINTER.read('/a/b');
     expect(jsonPointerParent(pointer)).toBe(jsonPointerFromTokens(['a']));
     expect(jsonPointerParent(jsonPointerFromTokens(['a']))).toBe(EMPTY_JSON_POINTER);
     expect(jsonPointerParent(EMPTY_JSON_POINTER)).toBeUndefined();
     // The last token is all of it, an escaped slash and an empty token among them.
-    expect(jsonPointerParent(parseJsonPointer('/a/b~1c'))).toBe('/a');
-    expect(jsonPointerParent(parseJsonPointer('/a/'))).toBe('/a');
-    expect(jsonPointerParent(parseJsonPointer('/'))).toBe(EMPTY_JSON_POINTER);
+    expect(jsonPointerParent(POINTER.read('/a/b~1c'))).toBe('/a');
+    expect(jsonPointerParent(POINTER.read('/a/'))).toBe('/a');
+    expect(jsonPointerParent(POINTER.read('/'))).toBe(EMPTY_JSON_POINTER);
   });
 
   it('has a child with one more token, written escaped', () => {
-    const pointer = parseJsonPointer('/a/b');
-    expect(jsonPointerChild(pointer, 'c/d')).toBe(parseJsonPointer('/a/b/c~1d'));
+    const pointer = POINTER.read('/a/b');
+    expect(jsonPointerChild(pointer, 'c/d')).toBe(POINTER.read('/a/b/c~1d'));
     expect(pointer).toBe('/a/b');
     expect(jsonPointerChild(EMPTY_JSON_POINTER, '')).toBe(jsonPointerFromTokens(['']));
     expect(jsonPointerParent(jsonPointerChild(pointer, '~'))).toBe(pointer);

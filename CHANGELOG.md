@@ -5,6 +5,56 @@ every port; its patch is this port's own.
 
 ## Unreleased
 
+A format in place of the parsers, for ltr8-io/ltr8-io-standards#99, as the Java port's is. Against
+1.0.0 it removes released names; it is not released, and no version is set for it.
+
+What a caller of 1.0.0 loses:
+
+- `parseJsonPointer`, `tryParseJsonPointer`, `isValidJsonPointer` and `jsonPointerRefusal`, and the
+  same four of a fragment.
+- `jsonPointerParser` and `jsonPointerFragmentParser`, and the types `JsonPointerParser` and
+  `JsonPointerParserOptions`, with a parser's `parse`, `tryParse`, `isValid`, `refusal` and
+  `options`.
+- The types `JsonPointerRefusal`, `JsonPointerSyntaxRefusal` and `JsonPointerConstraintRefusal`, the
+  refusal as data. The errors carry the same.
+
+What it gains:
+
+- `JsonPointerFormat`: one frozen object that reads a pointer and writes it, made by
+  `jsonPointerFormat(options)` of `form`, `minLength`, `maxLength`, `readRefusal` and
+  `writeRefusal`. `STANDARD_JSON_POINTER_FORMAT` and `FRAGMENT_JSON_POINTER_FORMAT` are the two
+  forms, `JsonPointerForm`, of no other option, and `format.options` answers what holds, the
+  default included, `minLength` 0 where none was given.
+- Its reads `read`, `readValue` and `readString`, with a `tryRead…` beside each and `isValid`, each
+  of a string or a `Uint8Array`, whole or a range `from` to `to`, an index into the whole text. A
+  range is new: 1.0.0 read no part of a larger text. `readValue` folds the tokens into a caller's
+  own value through a `JsonPointerValue`, which is new.
+- Its writes `write` of a pointer, `writeParts` of tokens and `writeString` of a text, each
+  answering a string, with `isWritable`, `isWritableParts` and `isWritableString`.
+- `JsonPointerReadRefusal` and `JsonPointerWriteRefusal`, whose methods answer the error a refused
+  read or write throws; `JSON_POINTER_READ_REFUSAL` and `JSON_POINTER_WRITE_REFUSAL` are the
+  library's. Each is handed the format that refused, then why. A read's are handed the very text
+  the read was given and its range; its `length` the constraint, the count of code points, counted
+  only for the refusal, and the bound. A write's `syntax`, of `writeString` alone, is handed the
+  caller's text; its `length`, of every write, no text; its `unwritable`, of `writeParts` alone,
+  the reason and nothing of the value.
+- `JsonPointerTextError`, a `RangeError` with a `reason` of `JsonPointerTextReason`, whose one
+  member is `LONE_SURROGATE`: what `writeParts` throws by default where a token holds a lone
+  surrogate, which no form spells.
+
+What changed:
+
+- A write is held to the format's `maxLength` and `minLength`, as a read is, so
+  `STANDARD_JSON_POINTER_FORMAT` refuses to write a pointer of more than 1,024 code points.
+  `jsonPointerFragment`, which writes a fragment, is not held.
+- The documentation said `%7E30` is the escape `~0`. It is not: it decodes to `~30`, whose `~3` is
+  no escape, and is refused. `%7E0`, `~%30` and `%7E%30` are each the escape `~0`
+  (ltr8-io/ltr8-jsonpointer#53).
+- The hub's suite is read at its commit `0cefd12`, whose cases are those 1.0.0 was held to.
+
+`JsonPointer` and the functions of the value, the reasons, the constraints, the errors and
+`isJsonPointerParserError` are unchanged.
+
 ## 1.0.0 - 2026-12-17
 
 The first release. It reads and writes the JSON Pointers of RFC 6901, as a pointer's text and as a

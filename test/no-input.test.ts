@@ -1,16 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
   JsonPointerConstraintError,
-  jsonPointerFragmentParser,
-  jsonPointerFragmentRefusal,
-  jsonPointerParser,
-  type JsonPointerRefusal,
-  jsonPointerRefusal,
+  jsonPointerFormat,
   JsonPointerSyntaxError,
-  parseJsonPointer,
-  parseJsonPointerFragment,
+  type JsonPointerFormat,
 } from '../src/index.js';
-import { ascii, generator, utf8 } from './support.js';
+import {
+  ascii,
+  generator,
+  utf8,
+  FRAGMENT,
+  POINTER,
+  fragmentFormat,
+  refusalOf,
+  type Refusal,
+} from './support.js';
 
 /**
  * A refusal holds nothing of the input: no character, no octet, no quotation, no field of the
@@ -21,16 +25,11 @@ import { ascii, generator, utf8 } from './support.js';
 const SECRET = 'Zq7Wv3KxPm9';
 const PIECES = Array.from({ length: SECRET.length - 2 }, (_, i) => SECRET.slice(i, i + 3));
 
-/** The parse and the refusal of one form, as the bare functions or a parser give them. */
-interface Reads {
-  readonly parse: (text: string | Uint8Array) => unknown;
-  readonly refusal: (text: string | Uint8Array) => JsonPointerRefusal | undefined;
-}
+/** A format, read through and asked why it refuses. */
+type Reads = JsonPointerFormat;
 
-const POINTER: Reads = { parse: parseJsonPointer, refusal: jsonPointerRefusal };
-const FRAGMENT: Reads = { parse: parseJsonPointerFragment, refusal: jsonPointerFragmentRefusal };
-const POINTER_PARSER = jsonPointerParser({ minLength: 1, maxLength: 4096 });
-const FRAGMENT_PARSER = jsonPointerFragmentParser({ minLength: 1, maxLength: 16384 });
+const POINTER_PARSER = jsonPointerFormat({ minLength: 1, maxLength: 4096 });
+const FRAGMENT_PARSER = fragmentFormat({ minLength: 1, maxLength: 16384 });
 
 /** The secret written before and after what is refused. */
 const around = (refused: string): string => `/${SECRET}${refused}${SECRET}`;
@@ -44,7 +43,7 @@ const CASES: readonly (readonly [
   name: string,
   reads: readonly Reads[],
   text: string | Uint8Array,
-  expected: JsonPointerRefusal,
+  expected: Refusal,
 ])[] = [
   ['START of a string', [POINTER, POINTER_PARSER], `${SECRET}/a`, { reason: 'START', index: 0 }],
   [
@@ -140,25 +139,25 @@ const CASES: readonly (readonly [
   ],
   [
     'MIN_LENGTH of a parser',
-    [jsonPointerParser({ minLength: 100 }), jsonPointerFragmentParser({ minLength: 100 })],
+    [jsonPointerFormat({ minLength: 100 }), fragmentFormat({ minLength: 100 })],
     `/${SECRET}`,
     { constraint: 'MIN_LENGTH', bound: 100 },
   ],
   [
     'MIN_LENGTH of a parser, in octets',
-    [jsonPointerParser({ minLength: 100 }), jsonPointerFragmentParser({ minLength: 100 })],
+    [jsonPointerFormat({ minLength: 100 }), fragmentFormat({ minLength: 100 })],
     utf8(`/${SECRET}`),
     { constraint: 'MIN_LENGTH', bound: 100 },
   ],
   [
     'MAX_LENGTH of a parser',
-    [jsonPointerParser({ maxLength: 5 }), jsonPointerFragmentParser({ maxLength: 5 })],
+    [jsonPointerFormat({ maxLength: 5 }), fragmentFormat({ maxLength: 5 })],
     `/${SECRET}`,
     { constraint: 'MAX_LENGTH', bound: 5 },
   ],
   [
     'MAX_LENGTH of a parser, in octets',
-    [jsonPointerParser({ maxLength: 5 }), jsonPointerFragmentParser({ maxLength: 5 })],
+    [jsonPointerFormat({ maxLength: 5 }), fragmentFormat({ maxLength: 5 })],
     utf8(`/${SECRET}`),
     { constraint: 'MAX_LENGTH', bound: 5 },
   ],
@@ -193,13 +192,13 @@ function holdsNoPiece(value: object): void {
 
 describe('a refusal of a secret text', () => {
   it.each(CASES)('for %s holds nothing of it', (_name, reads, text, expected) => {
-    for (const { parse, refusal } of reads) {
-      const answered = refusal(text);
+    for (const format of reads) {
+      const answered = refusalOf(format, text);
       expect(answered).toEqual(expected);
       if (answered === undefined) continue;
       holdsNoPiece(answered);
 
-      const error = thrown(() => parse(text));
+      const error = thrown(() => format.read(text));
       expect('cause' in error).toBe(false);
       holdsNoPiece(error);
       if ('constraint' in answered) {
@@ -235,11 +234,11 @@ describe('a refusal of any text', () => {
       // A lone surrogate has no UTF-8, and the alphabet holds no half that pairs with it.
       if (!text.includes('\ud800')) inputs.push(utf8(text));
       for (const input of inputs) {
-        for (const { parse, refusal } of [POINTER, FRAGMENT, POINTER_PARSER, FRAGMENT_PARSER]) {
-          const answered = refusal(input);
+        for (const format of [POINTER, FRAGMENT, POINTER_PARSER, FRAGMENT_PARSER]) {
+          const answered = refusalOf(format, input);
           if (answered === undefined || 'constraint' in answered) continue;
           refused++;
-          const error = thrown(() => parse(input));
+          const error = thrown(() => format.read(input));
           expect(error.message).toBe(
             new JsonPointerSyntaxError(answered.reason, answered.index).message,
           );

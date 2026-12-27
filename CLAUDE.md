@@ -28,10 +28,10 @@ Five rules are the project's:
   and adds what the type lacks as functions over it. Where the platform has no such type, or its
   type cannot hold the standard's value exactly, the library defines its own. The ports agree in
   their answers, not in their types.
-- **A parser refuses with a typed syntax exception** that carries a stable reason code and an
+- **A read refuses with a typed syntax exception** that carries a stable reason code and an
   index, and nothing returns null. The reason and the index are the contract between ports; the
   message is this port's own. A check that answers a boolean, with no exception, may stand beside a
-  parser.
+  read.
 - **A change starts from an issue at the hub**, which a commit and a pull request name as
   `Refs ltr8-io/ltr8-jsonpointer#N` and never close: an issue that names ports is closed at the hub,
   when its fix is released in every port it names. No issue is opened here, and no pull request is
@@ -209,12 +209,20 @@ Each is easy to break silently; the test that holds it is named.
   text order of the first layer that refuses (`fragment.test.ts`).
 - **A text of a length the options refuse is refused before any of it is read**, as a constraint and
   with no index. A length counts code points, so that every port refuses the same texts, and by
-  default is at most 1,024 of a pointer and 8,192 of a fragment (`length.test.ts`).
-- **Every other refusal has an index**, in what was given: UTF-16 units of a string, octets of a
-  `Uint8Array`, and in a fragment the character an octet is written in (`refusal.test.ts`,
-  `text.test.ts`).
-- **A refusal as data is the one the error carries** (`refusal.test.ts`).
-- **Every refusal of a read is a `JsonPointerParserError`**, a `JsonPointerSyntaxError` or a
+  default is at most 1,024 of a pointer and 8,192 of a fragment (`length.test.ts`). A range is held
+  to its own length (`format.test.ts`).
+- **Every read of a format agrees**: `read`, `readString`, `readValue`, each `tryRead…` and
+  `isValid` read a text exactly where the others do, and the quiet ones call no refusal and make no
+  error (`format.test.ts`).
+- **What a format writes it reads back** as the same pointer, and what its read refuses its
+  `writeString` refuses; a write is held to the bounds, which is the one place a pointer read may
+  not be written (`format.test.ts`).
+- **A caller's refusal is handed what its interface says**: a read's the very text and range, a
+  write's `syntax` the caller's text, a write's `length` and `unwritable` no text (`format.test.ts`).
+- **Every other refusal has an index**, in what was given, from its start and not from a range's:
+  UTF-16 units of a string, octets of a `Uint8Array`, and in a fragment the character an octet is
+  written in (`format.test.ts`, `text.test.ts`).
+- **Every refusal of a read by the library's refusal is a `JsonPointerParserError`**, a `JsonPointerSyntaxError` or a
   `JsonPointerConstraintError`, which `isJsonPointerParserError` tells from every other value, and a
   constraint carries the `bound` it held the text to (`parser-error.test.ts`). No refusal is a
   limit, the kind no option moves, and the hub's README lists none
@@ -226,6 +234,7 @@ Each is easy to break silently; the test that holds it is named.
   an octet of the text, of a string or of a `Uint8Array`, quoted or otherwise. A caller that shows
   its text quotes it itself, with ltr8-unicode-units' `quote` (`no-input.test.ts`,
   `refusal-message.test.ts`).
-- **Every case of the hub's suite runs and passes, skipping none** (`test/hub/jsonpointer.test.ts`).
+- **Every case of the hub's suite runs and passes, skipping none**, asked of every read of a format,
+  of a string, of octets and of a range of each (`test/hub/jsonpointer.test.ts`).
   The test asserts how many there are. A failing case is a defect of the library or of the case, and
   either is an issue at the hub: neither the reader nor the case is bent to pass.

@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   EMPTY_JSON_POINTER,
-  isValidJsonPointer,
   jsonPointerFromTokens,
   type JsonPointerSyntaxReason,
   jsonPointerTokens,
-  parseJsonPointer,
-  tryParseJsonPointer,
 } from '../src/index.js';
-import { NOT_TEXTS, refusal, utf8 } from './support.js';
+import { NOT_TEXTS, refusal, utf8, POINTER } from './support.js';
 
 /**
  * The pointer's text, RFC 6901 section 3: what it reads to, and what it refuses with which
@@ -91,70 +88,70 @@ const OCTETS_REFUSED: readonly (readonly [readonly number[], JsonPointerSyntaxRe
   [[0x61, 0x7e, 0x80], 'ENCODING', 2],
 ];
 
-describe('parseJsonPointer', () => {
+describe('POINTER.read', () => {
   it.each(ACCEPTED)('reads %j to its tokens, and is the text', (text, tokens) => {
-    const pointer = parseJsonPointer(text);
+    const pointer = POINTER.read(text);
     expect(pointer).toBe(text);
     expect(jsonPointerTokens(pointer)).toEqual(tokens);
     expect(pointer).toBe(jsonPointerFromTokens(tokens));
-    expect(tryParseJsonPointer(text)).toBe(text);
-    expect(isValidJsonPointer(text)).toBe(true);
+    expect(POINTER.tryRead(text)).toBe(text);
+    expect(POINTER.isValid(text)).toBe(true);
   });
 
   it.each(ACCEPTED)('reads the UTF-8 octets of %j to the same pointer', (text) => {
     const octets = utf8(text);
-    expect(parseJsonPointer(octets)).toBe(text);
-    expect(tryParseJsonPointer(octets)).toBe(text);
-    expect(isValidJsonPointer(octets)).toBe(true);
+    expect(POINTER.read(octets)).toBe(text);
+    expect(POINTER.tryRead(octets)).toBe(text);
+    expect(POINTER.isValid(octets)).toBe(true);
   });
 
   it('reads the empty text to the pointer of no token', () => {
-    expect(parseJsonPointer('')).toBe(EMPTY_JSON_POINTER);
-    expect(parseJsonPointer(new Uint8Array(0))).toBe(EMPTY_JSON_POINTER);
+    expect(POINTER.read('')).toBe(EMPTY_JSON_POINTER);
+    expect(POINTER.read(new Uint8Array(0))).toBe(EMPTY_JSON_POINTER);
     expect(jsonPointerTokens(EMPTY_JSON_POINTER)).toEqual([]);
   });
 
   it.each(REFUSED)('refuses %j as %s at %i', (text, reason, index) => {
-    expect(refusal(() => parseJsonPointer(text))).toBe(`${reason} ${String(index)}`);
-    expect(tryParseJsonPointer(text)).toBeUndefined();
-    expect(isValidJsonPointer(text)).toBe(false);
+    expect(refusal(() => POINTER.read(text))).toBe(`${reason} ${String(index)}`);
+    expect(POINTER.tryRead(text)).toBeUndefined();
+    expect(POINTER.isValid(text)).toBe(false);
   });
 
   it.each(OCTETS_REFUSED)('refuses the octets %j as %s at %i', (octets, reason, index) => {
     const text = Uint8Array.from(octets);
-    expect(refusal(() => parseJsonPointer(text))).toBe(`${reason} ${String(index)}`);
-    expect(tryParseJsonPointer(text)).toBeUndefined();
-    expect(isValidJsonPointer(text)).toBe(false);
+    expect(refusal(() => POINTER.read(text))).toBe(`${reason} ${String(index)}`);
+    expect(POINTER.tryRead(text)).toBeUndefined();
+    expect(POINTER.isValid(text)).toBe(false);
   });
 
   it('counts octets in a refusal of octets, and UTF-16 units in one of a string', () => {
-    expect(refusal(() => parseJsonPointer('/€~'))).toBe('ESCAPE 2');
-    expect(refusal(() => parseJsonPointer(utf8('/€~')))).toBe('ESCAPE 4');
-    expect(refusal(() => parseJsonPointer('/\u{1f600}~'))).toBe('ESCAPE 3');
-    expect(refusal(() => parseJsonPointer(utf8('/\u{1f600}~')))).toBe('ESCAPE 5');
+    expect(refusal(() => POINTER.read('/€~'))).toBe('ESCAPE 2');
+    expect(refusal(() => POINTER.read(utf8('/€~')))).toBe('ESCAPE 4');
+    expect(refusal(() => POINTER.read('/\u{1f600}~'))).toBe('ESCAPE 3');
+    expect(refusal(() => POINTER.read(utf8('/\u{1f600}~')))).toBe('ESCAPE 5');
   });
 
   it('reads a view of a larger buffer from where the view starts to where it ends', () => {
     const buffer = utf8('ref=/é/€~0/\u{1f600};');
     const view = buffer.subarray(4, buffer.length - 1);
-    expect(jsonPointerTokens(parseJsonPointer(view))).toEqual(['é', '€~', '\u{1f600}']);
-    expect(isValidJsonPointer(buffer)).toBe(false);
-    expect(refusal(() => parseJsonPointer(buffer.subarray(0, 7)))).toBe('START 0');
+    expect(jsonPointerTokens(POINTER.read(view))).toEqual(['é', '€~', '\u{1f600}']);
+    expect(POINTER.isValid(buffer)).toBe(false);
+    expect(refusal(() => POINTER.read(buffer.subarray(0, 7)))).toBe('START 0');
     // The octets past the view complete nothing in it.
-    expect(refusal(() => parseJsonPointer(utf8('/€').subarray(0, 3)))).toBe('ENCODING 1');
+    expect(refusal(() => POINTER.read(utf8('/€').subarray(0, 3)))).toBe('ENCODING 1');
   });
 
   it('does not keep the octets it reads', () => {
     const octets = utf8('/a/b');
-    const pointer = parseJsonPointer(octets);
+    const pointer = POINTER.read(octets);
     octets[1] = 0x78;
     expect(pointer).toBe('/a/b');
   });
 
   it.each(NOT_TEXTS)('throws a TypeError for %j, which the other reads answer', (value) => {
     const text = value as string;
-    expect(() => parseJsonPointer(text)).toThrow(TypeError);
-    expect(tryParseJsonPointer(text)).toBeUndefined();
-    expect(isValidJsonPointer(text)).toBe(false);
+    expect(() => POINTER.read(text)).toThrow(TypeError);
+    expect(POINTER.tryRead(text)).toBeUndefined();
+    expect(POINTER.isValid(text)).toBe(false);
   });
 });
