@@ -93,6 +93,12 @@ fragment's ASCII in the fragment form, and reads `from` to `to` of it, the whole
 given. An index is into the text given, from its start and not from `from`: UTF-16 units of a
 string and octets of a `Uint8Array`.
 
+Octets are read as the host holds them: a view's buffer, offset and length through the host's own
+`%TypedArray%` getters, and each octet by index, so that no `length`, `subarray`, species or
+iterator of a subclass of the caller's is used. A view over a detached buffer, and a view out of
+its buffer's bounds, hold no octets, as a view of length 0 does. A proxy is no `Uint8Array`, a
+revoked one included: a read throws a `TypeError` for it and a check answers `false`.
+
 | Read                                       | Answers                                              |
 | ------------------------------------------ | ---------------------------------------------------- |
 | `read(text, from?, to?)`                   | the pointer                                          |
@@ -131,7 +137,8 @@ A fold that answers `null` or `undefined` is the caller's fault, and throws a `T
 A check never throws for the value it is given, but what the caller's own code throws: it answers
 `false` for what is no pointer, no array of strings or no string, where the write of the same
 throws a `TypeError`. A check and a write read the tokens once, by index into the array, so that a
-hole is a token that is no string, and judge and spell what they read.
+hole is a token that is no string, and judge and spell what they read. `readValue` reads the
+value's `start` and `token` once a read, and calls each with the value as `this`.
 
 A range is `from` and `to`, each a whole number or `undefined`, which is absent; `null` is no
 whole number, and is a `RangeError`, as a range out of the text is.
@@ -191,7 +198,10 @@ A format is made with a `readRefusal` and a `writeRefusal`, each an object of on
 each kind of refusal, which answers the error the format throws. None has a default; a caller that
 words one kind and leaves the others to the library spreads the library's, `JSON_POINTER_READ_REFUSAL`
 or `JSON_POINTER_WRITE_REFUSAL`. A refusal is called only where a read or a write that throws
-refuses: never by a quiet read or a check.
+refuses: never by a quiet read or a check. Each of its methods is read once, where the format is
+made, and called with the caller's object as `this`; a method changed after, or a getter that
+answers another function, changes nothing of the format. Each option is read once, too, and
+`format.options` states what was read.
 
 ```ts
 import { quote } from '@ltr8/unicode-units';

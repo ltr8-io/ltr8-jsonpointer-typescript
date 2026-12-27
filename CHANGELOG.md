@@ -62,6 +62,12 @@ What changed:
   UTF-8 of anything, and from a lone high surrogate dropped the code unit after it: `/\uD800a`
   was written `/%F0%8D%A0%80`. A pointer the library made holds no lone surrogate, and is written
   as before.
+- Octets are read through the host's own `%TypedArray%` getters and by index, and not through a
+  subclass's `length`, `subarray`, species or iterator. A view over a detached buffer or out of its
+  buffer's bounds holds no octets.
+- A refusal's methods are read once, where the format is made, and called with the caller's
+  object as `this`; a method changed after changes nothing. `readValue` reads `start` and `token`
+  once a read.
 - The hub's suite is read at its commit `0cefd12`, whose cases are those 1.0.0 was held to.
 
 `JsonPointer` and the functions of the value, the reasons, the constraints,

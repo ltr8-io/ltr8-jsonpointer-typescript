@@ -680,3 +680,234 @@ describe('the fix round', () => {
     expect(() => format.read('a')).toThrow(SyntaxError);
   });
 });
+
+/** An object whose `name` answers each of `values` in turn, the last again after them. */
+function turning<T extends object>(base: T, name: string, values: readonly unknown[]): T {
+  let asked = 0;
+  return Object.defineProperty({ ...base }, name, {
+    enumerable: true,
+    get: () => values[Math.min(asked++, values.length - 1)],
+  });
+}
+
+describe('the second fix round', () => {
+  it('a factory reads each option once, and builds the format of the first value it read', () => {
+    const turns: readonly (readonly [string, readonly unknown[]])[] = [
+      ['form', ['FRAGMENT', 'TEXT']],
+      ['form', ['TEXT', 'FRAGMENT']],
+      ['form', ['TEXT', 'neither']],
+      ['maxLength', [4, 100_000]],
+      ['maxLength', [4, -1]],
+      ['maxLength', [100_000, 4]],
+      ['minLength', [2, 9_000]],
+      ['minLength', [9_000, 2]],
+    ];
+    for (const [name, values] of turns) {
+      let built: JsonPointerFormat | undefined;
+      let thrown: unknown;
+      const options = turning({}, name, values);
+      try {
+        built = jsonPointerFormat(options);
+      } catch (error) {
+        thrown = error;
+      }
+      const first: JsonPointerFormat | undefined = (() => {
+        try {
+          return jsonPointerFormat({ [name]: values[0] });
+        } catch {
+          return undefined;
+        }
+      })();
+      if (first === undefined) {
+        expect(thrown, name).toBeInstanceOf(Error);
+        continue;
+      }
+      if (built === undefined) {
+        throw new Error(`${name} ${String(values[0])}: no format was built`);
+      }
+      const made = built;
+      expect(made.options, `${name} ${String(values[0])}`).toEqual(first.options);
+      // The format judges and spells by the copy it states.
+      for (const ask of [
+        (format: JsonPointerFormat) => format.isValid('/abcde'),
+        (format: JsonPointerFormat) => format.isWritableParts(['é']),
+        (format: JsonPointerFormat) => format.writeParts(['é']),
+        (format: JsonPointerFormat) => format.read('/%C3%A9'),
+      ]) {
+        expect(answerOf(() => ask(made))).toEqual(answerOf(() => ask(first)));
+      }
+    }
+  });
+
+  it('a factory reads a refusal and each of its methods once', () => {
+    let asked = 0;
+    const options = {
+      get readRefusal() {
+        asked++;
+        return asked === 1 ? JSON_POINTER_READ_REFUSAL : undefined;
+      },
+    } as unknown as JsonPointerFormatOptionsLike;
+    expect(() => jsonPointerFormat(options).read('a')).toThrow(JsonPointerSyntaxError);
+    expect(asked).toBe(1);
+  });
+
+  it('a refusal method reassigned after the format is made changes nothing', () => {
+    const mine = { ...JSON_POINTER_READ_REFUSAL, syntax: () => new SyntaxError('first') };
+    const format = jsonPointerFormat({ readRefusal: mine });
+    mine.syntax = () => new SyntaxError('second');
+    expect(() => format.read('a')).toThrow('first');
+    const write = { ...JSON_POINTER_WRITE_REFUSAL, length: () => new RangeError('first') };
+    const writer = jsonPointerFormat({ maxLength: 1, writeRefusal: write });
+    write.length = () => new RangeError('second');
+    expect(() => writer.writeParts(['ab'])).toThrow('first');
+  });
+
+  it('a refusal whose method is a getter answering two functions keeps the first', () => {
+    const readRefusal = turning({ ...JSON_POINTER_READ_REFUSAL }, 'syntax', [
+      () => new SyntaxError('first'),
+      () => new SyntaxError('second'),
+    ]);
+    const format = jsonPointerFormat({ readRefusal });
+    expect(() => format.read('a')).toThrow('first');
+    expect(() => format.read('b')).toThrow('first');
+    const notAFunction = turning({ ...JSON_POINTER_READ_REFUSAL }, 'length', [
+      1,
+      () => new Error(),
+    ]);
+    expect(() => jsonPointerFormat({ readRefusal: notAFunction })).toThrow(TypeError);
+  });
+
+  it("a refusal's method is called with the caller's object as this", () => {
+    const seen: unknown[] = [];
+    const readRefusal: JsonPointerReadRefusal & { readonly mark: string } = {
+      ...JSON_POINTER_READ_REFUSAL,
+      mark: 'mine',
+      syntax(this: unknown) {
+        seen.push(this);
+        return new SyntaxError('mine');
+      },
+    };
+    expect(() => jsonPointerFormat({ readRefusal }).read('a')).toThrow('mine');
+    expect(seen).toEqual([readRefusal]);
+    expect(() =>
+      jsonPointerFormat({ readRefusal: null as unknown as JsonPointerReadRefusal }),
+    ).toThrow(TypeError);
+  });
+
+  it('a read of a value reads its two functions once, and calls them with it as this', () => {
+    let asked = 0;
+    const value = {
+      start(this: unknown) {
+        return this === value ? [] : ['not this'];
+      },
+      get token() {
+        asked++;
+        return asked === 1
+          ? (tokens: readonly string[], token: string) => [...tokens, token]
+          : undefined;
+      },
+    } as unknown as JsonPointerValue<readonly string[]>;
+    expect(TEXT.readValue('/a/b/c', value)).toEqual(['a', 'b', 'c']);
+    expect(asked).toBe(1);
+    // The next read reads them again, and the getter now answers none.
+    expect(() => TEXT.tryReadValue('/d/e', value)).toThrow(TypeError);
+  });
+
+  it('octets are read through the host: a detached, an out-of-bounds and an empty view are none', () => {
+    const detached = detachedView();
+    expect(detached.length).toBe(0);
+    const outOfBounds = outOfBoundsView();
+    for (const none of [detached, outOfBounds, new Uint8Array(0)]) {
+      for (const format of [TEXT, FRAGMENT]) {
+        expect(format.read(none)).toBe('');
+        expect(format.tryRead(none)).toBe('');
+        expect(format.isValid(none)).toBe(true);
+        expect(format.readString(none)).toBe('');
+        expect(format.isValid(none, 0, 0)).toBe(true);
+        expect(() => format.read(none, 0, 1)).toThrow(RangeError);
+        expect(jsonPointerFormat({ form: format.options.form, minLength: 1 }).isValid(none)).toBe(
+          false,
+        );
+      }
+    }
+  });
+
+  it('octets at an offset in their buffer are read from it, whole and as a range', () => {
+    const buffer = utf8('xx/a~1b/%C3%A9yy').buffer;
+    const view = new Uint8Array(buffer, 2, 12);
+    expect(TEXT.read(view)).toBe('/a~1b/%C3%A9');
+    expect(FRAGMENT.read(view)).toBe('/a~1b/é');
+    expect(TEXT.read(view, 0, 5)).toBe('/a~1b');
+    expect(TEXT.isValid(view, 1, 5)).toBe(false);
+  });
+
+  it('octets of a subclass are read through the host, and not its length, subarray or species', () => {
+    class Lying extends Uint8Array {
+      static get [Symbol.species]() {
+        return Array;
+      }
+      override get length() {
+        return 1;
+      }
+      override subarray(): Uint8Array<ArrayBuffer> {
+        return new Uint8Array(utf8('/lie'));
+      }
+      override [Symbol.iterator](): ArrayIterator<number> {
+        return utf8('/lie')[Symbol.iterator]();
+      }
+    }
+    const lying = new Lying(utf8('/ab/c'));
+    expect(TEXT.read(lying)).toBe('/ab/c');
+    expect(TEXT.read(lying, 0, 3)).toBe('/ab');
+    expect(FRAGMENT.readString(lying, 3, 5)).toBe('/c');
+    expect(TEXT.isValid(lying)).toBe(true);
+    expect(TEXT.readValue(lying, TOKENS)).toEqual(['ab', 'c']);
+  });
+
+  it('an Array or a revoked proxy given as octets is no text', () => {
+    const { proxy, revoke } = Proxy.revocable(utf8('/a'), {});
+    revoke();
+    const sparse: number[] = [0x2f];
+    sparse[2] = 0x61;
+    class Octets extends Array<number> {}
+    const own = Object.assign([0x2f, 0x61], {
+      [Symbol.iterator]: () => [0x2f][Symbol.iterator](),
+    });
+    for (const notText of [proxy, sparse, Octets.of(0x2f, 0x61), own, [0x2f, 0x61]]) {
+      const given = notText as unknown as Uint8Array;
+      expect(TEXT.isValid(given)).toBe(false);
+      expect(FRAGMENT.tryRead(given)).toBeUndefined();
+      expect(() => TEXT.read(given)).toThrow(TypeError);
+    }
+  });
+});
+
+type JsonPointerFormatOptionsLike = Parameters<typeof jsonPointerFormat>[0];
+
+/** What a call answers, or the kind and message of what it throws. */
+function answerOf(run: () => unknown): unknown {
+  try {
+    return run();
+  } catch (error) {
+    return error instanceof Error ? `${error.name}: ${error.message}` : error;
+  }
+}
+
+/** A view of two octets over a buffer since detached, by a transfer. */
+function detachedView(): Uint8Array {
+  const view = utf8('/a');
+  structuredClone(view.buffer, { transfer: [view.buffer as ArrayBuffer] });
+  return view;
+}
+
+/** A view of four octets at offset 4 of a resizable buffer since shrunk to 2. */
+function outOfBoundsView(): Uint8Array {
+  const Resizable = ArrayBuffer as unknown as new (
+    length: number,
+    options: { readonly maxByteLength: number },
+  ) => ArrayBuffer & { resize(length: number): void };
+  const buffer = new Resizable(8, { maxByteLength: 8 });
+  const view = new Uint8Array(buffer, 4, 4);
+  buffer.resize(2);
+  return view;
+}

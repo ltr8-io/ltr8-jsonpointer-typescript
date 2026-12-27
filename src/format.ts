@@ -17,6 +17,7 @@ import {
   minted,
   type JsonPointer,
 } from './pointer.js';
+import { octetsOf } from './octets.js';
 import { fragmentOctets, scanFragment, scanOctets, scanText } from './scan.js';
 
 /**
@@ -436,6 +437,7 @@ export function jsonPointerFormat(options: JsonPointerFormatOptions = {}): JsonP
   };
 
   const refused = (
+    given: string | Uint8Array,
     text: string | Uint8Array,
     from: number,
     to: number,
@@ -444,7 +446,7 @@ export function jsonPointerFormat(options: JsonPointerFormatOptions = {}): JsonP
     if ('constraint' in refusal) {
       const minimum = refusal.constraint === 'MIN_LENGTH';
       return readRefusal.length(
-        text,
+        given,
         from,
         to,
         format,
@@ -453,33 +455,45 @@ export function jsonPointerFormat(options: JsonPointerFormatOptions = {}): JsonP
         minimum ? minLength : maxLength,
       );
     }
-    return readRefusal.syntax(text, from, to, format, refusal.reason, refusal.index);
+    return readRefusal.syntax(given, from, to, format, refusal.reason, refusal.index);
   };
 
-  /** The judged range of a read that throws: the text and the range, or the refusal thrown. */
-  const judged = (text: string | Uint8Array, from: number | undefined, to: number | undefined) => {
-    const range = rangeOf(checkedText(text), from, to);
-    const refusal = judge(text, range[0], range[1]);
-    if (refusal !== undefined) {
-      throw refused(text, range[0], range[1], refusal);
-    }
-    return range;
-  };
-
-  /** The judged range of a quiet read, or `undefined` where the text is refused or is none. */
-  const quiet = (
-    text: string | Uint8Array,
+  /**
+   * The judged text of a read that throws, as the library holds it, and its range; or the refusal
+   * thrown, which is handed the caller's own text.
+   */
+  const judged = (
+    given: string | Uint8Array,
     from: number | undefined,
     to: number | undefined,
-  ): readonly [number, number] | undefined => {
-    if (!isText(text)) {
-      return undefined;
+  ): readonly [string | Uint8Array, number, number] => {
+    const text = held(checkedText(given));
+    const [start, end] = rangeOf(text, from, to);
+    const refusal = judge(text, start, end);
+    if (refusal !== undefined) {
+      throw refused(given, text, start, end, refusal);
     }
-    const range = rangeOf(text, from, to);
-    return judge(text, range[0], range[1]) === undefined ? range : undefined;
+    return [text, start, end];
   };
 
-  const fold = <T>(pointer: JsonPointer, value: JsonPointerValue<T>): T => {
+  /**
+   * The judged text of a quiet read, as the library holds it, and its range; or `undefined` where
+   * the text is refused or is none.
+   */
+  const quiet = (
+    given: string | Uint8Array,
+    from: number | undefined,
+    to: number | undefined,
+  ): readonly [string | Uint8Array, number, number] | undefined => {
+    if (!isText(given)) {
+      return undefined;
+    }
+    const text = held(given);
+    const [start, end] = rangeOf(text, from, to);
+    return judge(text, start, end) === undefined ? [text, start, end] : undefined;
+  };
+
+  const fold = <T>(pointer: JsonPointer, value: ValueFunctions<T>): T => {
     let result = value.start();
     if (pointer.length > 0) {
       for (const token of jsonPointerTokens(pointer)) {
@@ -530,41 +544,41 @@ export function jsonPointerFormat(options: JsonPointerFormatOptions = {}): JsonP
 
   const format: JsonPointerFormat = Object.freeze({
     options: resolved,
-    read: (text: string | Uint8Array, from?: number, to?: number) => {
-      const [start, end] = judged(text, from, to);
+    read: (given: string | Uint8Array, from?: number, to?: number) => {
+      const [text, start, end] = judged(given, from, to);
       return pointerOf(text, start, end);
     },
-    tryRead: (text: string | Uint8Array, from?: number, to?: number) => {
-      const range = quiet(text, from, to);
-      return range === undefined ? undefined : pointerOf(text, range[0], range[1]);
+    tryRead: (given: string | Uint8Array, from?: number, to?: number) => {
+      const judgedText = quiet(given, from, to);
+      return judgedText === undefined ? undefined : pointerOf(...judgedText);
     },
     readValue: <T>(
-      text: string | Uint8Array,
+      given: string | Uint8Array,
       value: JsonPointerValue<T>,
       from?: number,
       to?: number,
     ): T => {
-      checkedValue(value);
-      const [start, end] = judged(text, from, to);
-      return fold(pointerOf(text, start, end), value);
+      const functions = valueFunctions(value);
+      const [text, start, end] = judged(given, from, to);
+      return fold(pointerOf(text, start, end), functions);
     },
     tryReadValue: <T>(
-      text: string | Uint8Array,
+      given: string | Uint8Array,
       value: JsonPointerValue<T>,
       from?: number,
       to?: number,
     ): T | undefined => {
-      checkedValue(value);
-      const range = quiet(text, from, to);
-      return range === undefined ? undefined : fold(pointerOf(text, range[0], range[1]), value);
+      const functions = valueFunctions(value);
+      const judgedText = quiet(given, from, to);
+      return judgedText === undefined ? undefined : fold(pointerOf(...judgedText), functions);
     },
-    readString: (text: string | Uint8Array, from?: number, to?: number) => {
-      const [start, end] = judged(text, from, to);
+    readString: (given: string | Uint8Array, from?: number, to?: number) => {
+      const [text, start, end] = judged(given, from, to);
       return stringOf(text, start, end);
     },
-    tryReadString: (text: string | Uint8Array, from?: number, to?: number) => {
-      const range = quiet(text, from, to);
-      return range === undefined ? undefined : stringOf(text, range[0], range[1]);
+    tryReadString: (given: string | Uint8Array, from?: number, to?: number) => {
+      const judgedText = quiet(given, from, to);
+      return judgedText === undefined ? undefined : stringOf(...judgedText);
     },
     isValid: (text: string | Uint8Array, from?: number, to?: number) =>
       quiet(text, from, to) !== undefined,
@@ -632,20 +646,29 @@ function settledForm(form: unknown): JsonPointerForm {
   return form;
 }
 
+/**
+ * A refusal as the format keeps it: each method read once from the caller's object, where the
+ * format is made, checked to be a function, and held in a frozen record that calls it with the
+ * caller's object as `this`. A getter of a method, or a method changed after, changes nothing.
+ */
 function settledRefusal<R>(refusal: R | undefined, name: string, methods: readonly string[]): R {
-  if (refusal === undefined) {
-    return (name === 'readRefusal' ? JSON_POINTER_READ_REFUSAL : JSON_POINTER_WRITE_REFUSAL) as R;
-  }
-  const given: unknown = refusal;
+  const fallback = name === 'readRefusal' ? JSON_POINTER_READ_REFUSAL : JSON_POINTER_WRITE_REFUSAL;
+  // Only `undefined` is an absent refusal: `null` is no object, and is refused below.
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+  const given: unknown = refusal === undefined ? fallback : refusal;
   if (typeof given !== 'object' || given === null) {
     throw new TypeError(`${name} must be an object`);
   }
+  const record: Record<string, (...args: readonly unknown[]) => unknown> = {};
   for (const method of methods) {
-    if (typeof (given as Record<string, unknown>)[method] !== 'function') {
+    const fn: unknown = Reflect.get(given, method);
+    if (typeof fn !== 'function') {
       throw new TypeError(`${name}.${method} must be a function`);
     }
+    record[method] = (...args: readonly unknown[]): unknown =>
+      Reflect.apply(fn as (...args: readonly unknown[]) => unknown, given, args);
   }
-  return refusal;
+  return Object.freeze(record) as R;
 }
 
 /**
@@ -703,15 +726,32 @@ function asciiOf(octets: Uint8Array): string {
   return text;
 }
 
-function checkedValue(value: unknown): void {
-  if (
-    typeof value !== 'object' ||
-    value === null ||
-    typeof (value as Record<string, unknown>).start !== 'function' ||
-    typeof (value as Record<string, unknown>).token !== 'function'
-  ) {
+/** A value's two functions, each read once a read and called with the value as `this`. */
+interface ValueFunctions<T> {
+  readonly start: () => T;
+  readonly token: (value: T, token: string) => T;
+}
+
+function valueFunctions<T>(value: JsonPointerValue<T>): ValueFunctions<T> {
+  const given: unknown = value;
+  if (typeof given !== 'object' || given === null) {
     throw new TypeError('value must be an object of the functions start and token');
   }
+  const start: unknown = Reflect.get(given, 'start');
+  const token: unknown = Reflect.get(given, 'token');
+  if (typeof start !== 'function' || typeof token !== 'function') {
+    throw new TypeError('value must be an object of the functions start and token');
+  }
+  return {
+    start: () => Reflect.apply(start as () => T, given, []),
+    token: (result: T, part: string) =>
+      Reflect.apply(token as (value: T, token: string) => T, given, [result, part]),
+  };
+}
+
+/** A text as the library reads it: a string itself, and octets as a plain view of its own. */
+function held(text: string | Uint8Array): string | Uint8Array {
+  return typeof text === 'string' ? text : octetsOf(text);
 }
 
 function answered<T>(value: T): T {

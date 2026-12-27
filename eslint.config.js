@@ -29,4 +29,19 @@ export default defineConfig(
       ],
     },
   },
+  {
+    // A check answers what the value is and never throws for it, and what the caller's own code
+    // throws passes through: a `catch` would hide a fault of the library as an answer. No source
+    // file holds a `try`, so this holds for every check and snapshot.
+    files: ['src/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'TryStatement',
+          message: 'No try in the source: a check never catches (the shape, rule 3).',
+        },
+      ],
+    },
+  },
 );
