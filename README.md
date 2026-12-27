@@ -140,6 +140,9 @@ A write answers a `string`, which the caller appends where it will; a refused wr
 answers nothing. A pointer has one text in each form: in the text form the pointer itself, and in
 the fragment form its UTF-8, each octet RFC 3986's `fragment` admits written as itself and every
 other as `%` and two hexadecimal digits in upper case, which is what `jsonPointerFragment` writes.
+A pointer holds no lone surrogate; a string cast to `JsonPointer` that holds one has no UTF-8, and
+`jsonPointerFragment` throws a `RangeError` for it, as `jsonPointerFromTokens` does for such a
+token, and a format's `write` a `TypeError`, since it is no pointer.
 
 What a format writes, its read gives back as the same pointer, and what its read refuses it refuses
 to write, for the same reason, constraint and bound. A write is held to `minLength` and `maxLength`

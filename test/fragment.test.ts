@@ -5,6 +5,7 @@ import {
   jsonPointerFromTokens,
   type JsonPointerSyntaxReason,
   jsonPointerTokens,
+  type JsonPointer,
 } from '../src/index.js';
 import { ascii, NOT_TEXTS, refusal, FRAGMENT } from './support.js';
 
@@ -157,5 +158,21 @@ describe('jsonPointerFragment', () => {
   it('writes another spelling than the one read, of the same tokens', () => {
     expect(jsonPointerFragment(FRAGMENT.read('/%61'))).toBe('/a');
     expect(jsonPointerFragment(FRAGMENT.read('%2f%7e0'))).toBe('/~0');
+  });
+
+  it('the fragment of a string cast to a pointer that holds a lone surrogate is refused', () => {
+    for (const cast of [
+      '/\uD800a',
+      '/\uD800',
+      '/\uDC00',
+      '/a\uD800\uD800x',
+      '/\uDBFF\uDBFF\uDC00',
+    ]) {
+      expect(() => jsonPointerFragment(cast as JsonPointer), JSON.stringify(cast)).toThrow(
+        RangeError,
+      );
+    }
+    expect(jsonPointerFragment('/\uD83D\uDE00' as JsonPointer)).toBe('/%F0%9F%98%80');
+    expect(jsonPointerFragment('/\uD7FF\uE000' as JsonPointer)).toBe('/%ED%9F%BF%EE%80%80');
   });
 });

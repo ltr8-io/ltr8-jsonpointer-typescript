@@ -57,6 +57,11 @@ What changed:
 - The documentation said `%7E30` is the escape `~0`. It is not: it decodes to `~30`, whose `~3` is
   no escape, and is refused. `%7E0`, `~%30` and `%7E%30` are each the escape `~0`
   (ltr8-io/ltr8-jsonpointer#53).
+- `jsonPointerFragment` of a string cast to `JsonPointer` that holds a lone surrogate throws a
+  `RangeError`, as `jsonPointerFromTokens` does for such a token. 1.0.0 wrote octets that are no
+  UTF-8 of anything, and from a lone high surrogate dropped the code unit after it: `/\uD800a`
+  was written `/%F0%8D%A0%80`. A pointer the library made holds no lone surrogate, and is written
+  as before.
 - The hub's suite is read at its commit `0cefd12`, whose cases are those 1.0.0 was held to.
 
 `JsonPointer` and the functions of the value, the reasons, the constraints,
