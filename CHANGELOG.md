@@ -31,7 +31,10 @@ What it gains:
   own value through a `JsonPointerValue`, which is new.
 - Its writes `write` of a pointer, `writeParts` of tokens and `writeString` of a text, each
   answering a string, with `isWritable`, `isWritableParts` and `isWritableString`, which never
-  throw: each answers `false` for what is no value of its kind, where the write throws `TypeError`.
+  throw for the value they are given, but what the caller's own code throws: each answers `false`
+  for what is no value of its kind, where the write throws `TypeError`. A check and a write read
+  the tokens once, by index, so a hole is a token that is no string, and no iterator of the
+  caller's is called.
 - `JsonPointerReadRefusal` and `JsonPointerWriteRefusal`, whose methods answer the error a refused
   read or write throws; `JSON_POINTER_READ_REFUSAL` and `JSON_POINTER_WRITE_REFUSAL` are the
   library's. Each is handed the format that refused, then why. A read's are handed the very text
@@ -39,6 +42,9 @@ What it gains:
   only for the refusal, and the bound. A write's `syntax`, of `writeString` alone, is handed the
   caller's text; its `length`, of every write, no text; its `unwritable`, of `writeParts` alone,
   the reason and nothing of the value.
+- `JsonPointerConstraintError` carries `count`, the length refused in code points of the text in
+  the format's form, beside its `bound`: of a read, the range's; of a write, the text's the write
+  would have answered. It is the figure the caller's `length` refusal is handed.
 - `JsonPointerTextError`, a `RangeError` with a `reason` of `JsonPointerTextReason`, whose one
   member is `LONE_SURROGATE`: what `writeParts` throws by default where a token holds a lone
   surrogate, which no form spells.
@@ -53,8 +59,9 @@ What changed:
   (ltr8-io/ltr8-jsonpointer#53).
 - The hub's suite is read at its commit `0cefd12`, whose cases are those 1.0.0 was held to.
 
-`JsonPointer` and the functions of the value, the reasons, the constraints, the errors and
-`isJsonPointerParserError` are unchanged.
+`JsonPointer` and the functions of the value, the reasons, the constraints,
+`JsonPointerSyntaxError` and `isJsonPointerParserError` are unchanged, and
+`JsonPointerConstraintError` but for its `count`.
 
 ## 1.0.0 - 2026-12-17
 

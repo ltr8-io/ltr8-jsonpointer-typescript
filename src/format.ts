@@ -77,8 +77,8 @@ export interface ResolvedJsonPointerFormatOptions {
  * closure: `{ start: () => document, token }`.
  */
 export interface JsonPointerValue<T> {
-  readonly start: () => T;
-  readonly token: (value: T, token: string) => T;
+  start(): T;
+  token(value: T, token: string): T;
 }
 
 /**
@@ -95,21 +95,21 @@ export interface JsonPointerReadRefusal {
    * `reason` at `index`: an index into `text`, not into the range, counting UTF-16 units of a
    * string and octets of a `Uint8Array`.
    */
-  readonly syntax: (
+  syntax(
     text: string | Uint8Array,
     from: number,
     to: number,
     format: JsonPointerFormat,
     reason: JsonPointerSyntaxReason,
     index: number,
-  ) => Error;
+  ): Error;
 
   /**
    * The error for `from` to `to` of `text`, whose length `constraint` refuses, judged before any of
    * it is read as a pointer. `count` is the range's length in code points, counted only for the
    * refusal, and `bound` the format's `maxLength` or `minLength` that `constraint` names.
    */
-  readonly length: (
+  length(
     text: string | Uint8Array,
     from: number,
     to: number,
@@ -117,7 +117,7 @@ export interface JsonPointerReadRefusal {
     constraint: JsonPointerConstraint,
     count: number,
     bound: number,
-  ) => Error;
+  ): Error;
 }
 
 /**
@@ -133,12 +133,12 @@ export interface JsonPointerWriteRefusal {
    * refuses for `reason` at `index`, an index into `text`. It is the caller's own string. Only a
    * write of a text reaches it: the text of a pointer or of tokens is always a pointer's.
    */
-  readonly syntax: (
+  syntax(
     text: string,
     format: JsonPointerFormat,
     reason: JsonPointerSyntaxReason,
     index: number,
-  ) => Error;
+  ): Error;
 
   /**
    * The error for a write whose text's length in code points, in the format's form, `constraint`
@@ -146,19 +146,19 @@ export interface JsonPointerWriteRefusal {
    * of the text the write would answer, and `bound`, the format's `maxLength` or `minLength` that
    * `constraint` names.
    */
-  readonly length: (
+  length(
     format: JsonPointerFormat,
     constraint: JsonPointerConstraint,
     count: number,
     bound: number,
-  ) => Error;
+  ): Error;
 
   /**
    * The error for a write of tokens that no form spells, for `reason`: a token that holds a lone
    * surrogate, which is no character and has no UTF-8. It is handed nothing of the tokens, and is
    * judged before the length, which such tokens do not have.
    */
-  readonly unwritable: (format: JsonPointerFormat, reason: JsonPointerTextReason) => Error;
+  unwritable(format: JsonPointerFormat, reason: JsonPointerTextReason): Error;
 }
 
 /**
@@ -177,10 +177,10 @@ export interface JsonPointerWriteRefusal {
  * **A write** answers the text, a `string`, which the caller appends where it will; a write that
  * refuses throws and answers nothing. What a format writes, its read gives back as the same
  * pointer, and what its read refuses it refuses to write, for the same reason and constraint. The
- * one exception is the length: a pointer has one spelling in a form, which may be longer or
- * shorter than the text it was read from, so a pointer read within `maxLength` from `/%61` may be
- * written shorter than a `minLength` that `/%61` met. {@link readString} and {@link writeString}
- * go both ways under every option.
+ * one exception is the length, in the fragment form alone: a pointer has one spelling in a form,
+ * which in the fragment form may be longer or shorter than the text it was read from, so a pointer
+ * read within `maxLength` from `/%61` may be written shorter than a `minLength` that `/%61` met.
+ * {@link readString} and {@link writeString} go both ways under every option.
  *
  * @throws TypeError from any read, where `text` is neither a string nor a `Uint8Array`, but from a
  *   `tryRead…` and `isValid`, which answer none; from any write, where its argument is not of its
@@ -287,19 +287,22 @@ export interface JsonPointerFormat {
 
   /**
    * Whether {@link write} would answer a text: `false` for what is no pointer, where `write` throws
-   * `TypeError`. It never throws, calls no refusal and makes no error.
+   * `TypeError`. It never throws for the value it is given, but what the caller's own code throws;
+   * it calls no refusal and makes no error.
    */
   readonly isWritable: (pointer: JsonPointer) => boolean;
 
   /**
    * Whether {@link writeParts} would answer a text: `false` for what is no array of strings. It
-   * never throws, calls no refusal and makes no error.
+   * never throws for the value it is given, but what the caller's own code throws; it calls no
+   * refusal and makes no error.
    */
   readonly isWritableParts: (tokens: readonly string[]) => boolean;
 
   /**
    * Whether {@link writeString} would answer a text, which is where {@link isValid} answers true:
-   * `false` for what is no string. It never throws, calls no refusal and makes no error.
+   * `false` for what is no string. It never throws for the value it is given, but what the
+   * caller's own code throws; it calls no refusal and makes no error.
    */
   readonly isWritableString: (text: string) => boolean;
 }
@@ -332,9 +335,9 @@ export const JSON_POINTER_READ_REFUSAL: JsonPointerReadRefusal = Object.freeze({
     _to: number,
     _format: JsonPointerFormat,
     constraint: JsonPointerConstraint,
-    _count: number,
+    count: number,
     bound: number,
-  ) => new JsonPointerConstraintError(constraint, bound),
+  ) => new JsonPointerConstraintError(constraint, bound, count),
 });
 
 /**
@@ -352,9 +355,9 @@ export const JSON_POINTER_WRITE_REFUSAL: JsonPointerWriteRefusal = Object.freeze
   length: (
     _format: JsonPointerFormat,
     constraint: JsonPointerConstraint,
-    _count: number,
+    count: number,
     bound: number,
-  ) => new JsonPointerConstraintError(constraint, bound),
+  ) => new JsonPointerConstraintError(constraint, bound, count),
   unwritable: (_format: JsonPointerFormat, reason: JsonPointerTextReason) =>
     new JsonPointerTextError(reason),
 });
@@ -496,9 +499,11 @@ export function jsonPointerFormat(options: JsonPointerFormatOptions = {}): JsonP
   const spelledLength = (pointer: JsonPointer): number =>
     fragment ? fragmentLength(pointer) : codePointLength(pointer);
 
-  /** The pointer of tokens, or `undefined` where a token holds a lone surrogate. */
+  /**
+   * The pointer of a snapshot of tokens, or `undefined` where a token holds a lone surrogate. The
+   * snapshot is the library's own array, so it is read here and nowhere else.
+   */
   const pointerOfTokens = (tokens: readonly string[]): JsonPointer | undefined => {
-    checkedTokens(tokens);
     let text = '';
     for (const token of tokens) {
       if (loneSurrogateIndex(token) >= 0) {
@@ -565,7 +570,7 @@ export function jsonPointerFormat(options: JsonPointerFormatOptions = {}): JsonP
       quiet(text, from, to) !== undefined,
     write: (pointer: JsonPointer) => writeOf(checkedPointer(pointer)),
     writeParts: (tokens: readonly string[]) => {
-      const pointer = pointerOfTokens(tokens);
+      const pointer = pointerOfTokens(checkedTokens(tokens));
       if (pointer === undefined) {
         throw writeRefusal.unwritable(format, 'LONE_SURROGATE');
       }
@@ -593,10 +598,11 @@ export function jsonPointerFormat(options: JsonPointerFormatOptions = {}): JsonP
     isWritable: (pointer: JsonPointer) =>
       isPointer(pointer) && brokenWritten(spelledLength(pointer)) === undefined,
     isWritableParts: (tokens: readonly string[]) => {
-      if (!isTokens(tokens)) {
+      const snapshot = tokensOf(tokens);
+      if (snapshot === undefined) {
         return false;
       }
-      const pointer = pointerOfTokens(tokens);
+      const pointer = pointerOfTokens(snapshot);
       return pointer !== undefined && brokenWritten(spelledLength(pointer)) === undefined;
     },
     isWritableString: (text: string) =>
@@ -664,8 +670,12 @@ function rangeOf(
   from: number | undefined,
   to: number | undefined,
 ): readonly [number, number] {
-  const start = from ?? 0;
-  const end = to ?? text.length;
+  // Only `undefined` is an absent bound: `null` is no integer, and is refused below, where `??`
+  // would read it as absent.
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+  const start = from === undefined ? 0 : from;
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+  const end = to === undefined ? text.length : to;
   if (!(Number.isInteger(start) && Number.isInteger(end) && 0 <= start && start <= end)) {
     throw new RangeError('from and to must be integers with 0 <= from <= to');
   }
@@ -711,11 +721,26 @@ function answered<T>(value: T): T {
   return value;
 }
 
-/** Whether a value given as tokens is an array of strings, which a check answers of anything. */
-function isTokens(tokens: unknown): tokens is readonly string[] {
-  return (
-    Array.isArray(tokens) && (tokens as readonly unknown[]).every((t) => typeof t === 'string')
-  );
+/**
+ * A snapshot of a value given as tokens, or `undefined` where it is no array of strings: its
+ * `length` read once and each element once, by index, so that a hole is `undefined` and no
+ * iterator of the caller's is called. A check and a write judge and spell the snapshot alone.
+ */
+function tokensOf(tokens: unknown): readonly string[] | undefined {
+  if (!Array.isArray(tokens)) {
+    return undefined;
+  }
+  const given = tokens as readonly unknown[];
+  const length = given.length;
+  const snapshot: string[] = [];
+  for (let i = 0; i < length; i++) {
+    const token = given[i];
+    if (typeof token !== 'string') {
+      return undefined;
+    }
+    snapshot.push(token);
+  }
+  return snapshot;
 }
 
 /** Whether a value given as a pointer is a pointer's text, which a check answers of anything. */
@@ -723,15 +748,15 @@ function isPointer(pointer: unknown): pointer is JsonPointer {
   return typeof pointer === 'string' && scanText(pointer) === undefined;
 }
 
-function checkedTokens(tokens: unknown): void {
+function checkedTokens(tokens: unknown): readonly string[] {
   if (!Array.isArray(tokens)) {
     throw new TypeError('tokens must be an array of strings');
   }
-  for (const token of tokens as readonly unknown[]) {
-    if (typeof token !== 'string') {
-      throw new TypeError('a token must be a string');
-    }
+  const snapshot = tokensOf(tokens);
+  if (snapshot === undefined) {
+    throw new TypeError('a token must be a string');
   }
+  return snapshot;
 }
 
 /** A pointer given to a write: a string that is a pointer's text, as only a read makes one. */

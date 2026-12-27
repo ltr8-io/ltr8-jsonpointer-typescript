@@ -128,8 +128,13 @@ A fold that answers `null` or `undefined` is the caller's fault, and throws a `T
 | `writeString(text)`                                 | `text` itself, where `readString` reads it        |
 | `isWritable`, `isWritableParts`, `isWritableString` | whether the write would answer                    |
 
-A check never throws: it answers `false` for what is no pointer, no array of strings or no string,
-where the write of the same throws a `TypeError`.
+A check never throws for the value it is given, but what the caller's own code throws: it answers
+`false` for what is no pointer, no array of strings or no string, where the write of the same
+throws a `TypeError`. A check and a write read the tokens once, by index into the array, so that a
+hole is a token that is no string, and judge and spell what they read.
+
+A range is `from` and `to`, each a whole number or `undefined`, which is absent; `null` is no
+whole number, and is a `RangeError`, as a range out of the text is.
 
 A write answers a `string`, which the caller appends where it will; a refused write throws and
 answers nothing. A pointer has one text in each form: in the text form the pointer itself, and in
@@ -138,9 +143,11 @@ other as `%` and two hexadecimal digits in upper case, which is what `jsonPointe
 
 What a format writes, its read gives back as the same pointer, and what its read refuses it refuses
 to write, for the same reason, constraint and bound. A write is held to `minLength` and `maxLength`
-as a read is. That is the one place a pointer read may not be written: a bound judges the text's
-spelling, and a pointer read from `/%61%62` under a `minLength` of 5 is written `/ab`, which is
-shorter. `readString` and `writeString` go both ways under every option. A token that holds a lone
+as a read is. That is the one place a pointer read may not be written, and only in the fragment
+form, where a pointer has spellings of different lengths: a bound judges the text's spelling, and a
+pointer read from `/%61%62` by `jsonPointerFormat({ form: 'FRAGMENT', minLength: 5 })` is written
+`/ab`, which is shorter, and refused as `MIN_LENGTH`. In the text form a pointer is its one text.
+`readString` and `writeString` go both ways under every option. A token that holds a lone
 surrogate has no text in either form, and `writeParts` refuses it as `unwritable`, by default a
 `JsonPointerTextError`, a `RangeError` whose `reason` is `LONE_SURROGATE`.
 
@@ -191,10 +198,16 @@ const format = jsonPointerFormat({
   readRefusal: {
     ...JSON_POINTER_READ_REFUSAL,
     syntax: (text, from, to, _format, reason, index) =>
-      new Error(`${quote(String(text).slice(from, to))}: ${reason} at ${String(index - from)}`),
+      new Error(
+        typeof text === 'string'
+          ? `${quote(text.slice(from, to))}: ${reason} at ${String(index - from)}`
+          : `${reason} at ${String(index - from)}`,
+      ),
   },
 });
 ```
+
+A read of octets hands the refusal the caller's `Uint8Array`, which this example does not quote.
 
 | Method of `readRefusal` | Reached by                                            | Handed                                                                                           |
 | ----------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
@@ -222,8 +235,10 @@ text; a text longer than the greatest bound is for a reader of one's own.
 
 A text past the bound is refused before any of it is read as a pointer, so it may be one or not. It
 is refused for the constraint `MAX_LENGTH`: a `JsonPointerConstraintError`, a `RangeError` with the
-`constraint`, the `bound` it held the text to, the `minLength` or `maxLength`, and no index, whose
-message says `the text is longer than maxLength, 1024 code points` and nothing more of the text.
+`constraint`, the `count`, the text's length in code points, the `bound` it held the text to, the
+`minLength` or `maxLength`, and no index, whose message says
+`the text is longer than maxLength, 1024 code points` and nothing more of the text. A refused
+write's `count` is the length of the text it would have written, in the format's form.
 `minLength` refuses a shorter text as `MIN_LENGTH`. A minor version may add a constraint; a caller
 that matches every constraint keeps a default case.
 

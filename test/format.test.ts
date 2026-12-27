@@ -555,3 +555,128 @@ void _lacking;
 /** The type of each format is one, whatever its form. */
 const _formats: readonly JsonPointerFormat[] = [TEXT, FRAGMENT];
 void _formats;
+
+describe('the fix round', () => {
+  it('a length error carries the count beside the bound, the figure the refusal is handed', () => {
+    const format = jsonPointerFormat({ maxLength: 6 });
+    const wide = '/\u{1f600}\u{1f600}\u{1f600}\u{1f600}\u{1f600}\u{1f600}';
+    expect(thrown(() => format.read(wide))).toMatchObject({
+      constraint: 'MAX_LENGTH',
+      count: 7,
+      bound: 6,
+    });
+    expect(thrown(() => format.read(`[${wide}]`, 1, 14))).toMatchObject({ count: 7, bound: 6 });
+    expect(thrown(() => format.read(utf8(wide)))).toMatchObject({ count: 7, bound: 6 });
+    const least = jsonPointerFormat({ minLength: 3 });
+    expect(thrown(() => least.read('/\u{1f600}'))).toMatchObject({
+      constraint: 'MIN_LENGTH',
+      count: 2,
+      bound: 3,
+    });
+    // A write counts the text it would have written: the fragment's spelling of one emoji is 13.
+    const value = STANDARD_JSON_POINTER_FORMAT.read('/\u{1f600}');
+    expect(thrown(() => jsonPointerFormat({ maxLength: 1 }).write(value))).toMatchObject({
+      constraint: 'MAX_LENGTH',
+      count: 2,
+      bound: 1,
+    });
+    const fragment = jsonPointerFormat({ form: 'FRAGMENT', maxLength: 12 });
+    expect(thrown(() => fragment.write(value))).toMatchObject({ count: 13, bound: 12 });
+    expect(thrown(() => fragment.writeParts(['\u{1f600}']))).toMatchObject({ count: 13 });
+    expect(thrown(() => fragment.writeString('/%F0%9F%98%80'))).toMatchObject({ count: 13 });
+  });
+
+  it('a check and a write read the tokens once, by index, into a snapshot', () => {
+    // A hole is undefined, a token that is no string.
+    // eslint-disable-next-line no-sparse-arrays
+    const sparse = [, 'a'] as unknown as string[];
+    expect(TEXT.isWritableParts(sparse)).toBe(false);
+    expect(() => TEXT.writeParts(sparse)).toThrow(TypeError);
+    expect(FRAGMENT.isWritableParts(sparse)).toBe(false);
+    // An own iterator is not called: the elements are read by index.
+    const iterated = Object.assign(['a', 'b'], {
+      *[Symbol.iterator]() {
+        yield 1;
+      },
+    });
+    expect(TEXT.isWritableParts(iterated)).toBe(true);
+    expect(TEXT.writeParts(iterated)).toBe('/a/b');
+    class Tokens extends Array<string> {}
+    const subclassed = Tokens.from(['x', 'y']);
+    expect(TEXT.writeParts(subclassed)).toBe('/x/y');
+    // A getter that answers a string, then a number, is read once by the write: what is spelt is
+    // what was judged, and it reads back equal.
+    let reads = 0;
+    const shifting: string[] = ['a'];
+    Object.defineProperty(shifting, 1, {
+      enumerable: true,
+      get: () => (reads++ === 0 ? '~' : 5),
+    });
+    const written = TEXT.writeParts(shifting);
+    expect(reads).toBe(1);
+    expect(written).toBe('/a/~0');
+    expect(TEXT.read(written)).toBe(written);
+    reads = 0;
+    expect(TEXT.isWritableParts(shifting)).toBe(true);
+    expect(reads).toBe(1);
+    // A proxy's length is read once.
+    let lengths = 0;
+    const proxied = new Proxy(['a', 'b'], {
+      get(target, key, receiver) {
+        if (key === 'length') lengths++;
+        return Reflect.get(target, key, receiver) as unknown;
+      },
+    });
+    expect(TEXT.writeParts(proxied)).toBe('/a/b');
+    expect(lengths).toBe(1);
+    // What the caller's own code throws passes through.
+    const failing = new Proxy([] as string[], {
+      get(target, key, receiver) {
+        if (key === '0') throw new Error('the caller’s getter');
+        return Reflect.get(target, key, receiver) as unknown;
+      },
+    });
+    expect(() => TEXT.isWritableParts(failing)).not.toThrow();
+    const failingOne = new Proxy(['a'], {
+      get(target, key, receiver) {
+        if (key === '0') throw new Error('the caller’s getter');
+        return Reflect.get(target, key, receiver) as unknown;
+      },
+    });
+    expect(() => TEXT.isWritableParts(failingOne)).toThrow('the caller’s getter');
+  });
+
+  it('an absent range bound is undefined alone: null is a RangeError', () => {
+    const none = null as unknown as number;
+    for (const run of [
+      () => TEXT.read('/a', none),
+      () => TEXT.read('/a', 0, none),
+      () => TEXT.tryRead('/a', none),
+      () => TEXT.isValid('/a', none),
+      () => TEXT.readString('/a', 0, none),
+      () => FRAGMENT.tryReadString('/a', none, none),
+    ]) {
+      expect(run).toThrow(RangeError);
+    }
+    expect(TEXT.read('/a', undefined, undefined)).toBe('/a');
+  });
+
+  it('a value function is checked whole, whatever the text and from the quiet read', () => {
+    const noToken = { start: () => 1 } as unknown as JsonPointerValue<number>;
+    expect(() => TEXT.readValue('', noToken)).toThrow(TypeError);
+    expect(() => TEXT.readValue('x', noToken)).toThrow(TypeError);
+    expect(() => TEXT.tryReadValue('x', undefined as unknown as JsonPointerValue<number>)).toThrow(
+      TypeError,
+    );
+    expect(() => TEXT.tryReadValue('', noToken)).toThrow(TypeError);
+  });
+
+  it('a refusal of the caller may narrow its parameters, as a method may', () => {
+    const narrow = {
+      ...JSON_POINTER_READ_REFUSAL,
+      syntax: (text: string, _from: number, _to: number) => new SyntaxError(text.slice(0, 0)),
+    };
+    const format = jsonPointerFormat({ readRefusal: narrow });
+    expect(() => format.read('a')).toThrow(SyntaxError);
+  });
+});

@@ -79,9 +79,9 @@ export class JsonPointerSyntaxError extends SyntaxError {
 /**
  * Thrown by a format's refusals of no caller's where an option refuses the text for its length: of
  * a text read, which may be a pointer's or not, since none of it was read; and of a text a write
- * would answer. {@link constraint} names the option
- * and {@link bound} the length it held the text to, and the message states both and holds nothing
- * of the text, as a {@link JsonPointerSyntaxError}'s does.
+ * would answer. {@link constraint} names the option, {@link count} the text's length and
+ * {@link bound} the length it held the text to; the message states the option and the bound and
+ * holds nothing of the text, as a {@link JsonPointerSyntaxError}'s does.
  */
 export class JsonPointerConstraintError extends RangeError {
   override readonly name = 'JsonPointerConstraintError';
@@ -96,12 +96,23 @@ export class JsonPointerConstraintError extends RangeError {
    */
   declare readonly bound?: number;
 
-  /** `bound` is the option's value, which the message states. */
-  constructor(constraint: JsonPointerConstraint, bound?: number) {
+  /**
+   * The length refused, in code points of the text in the format's form: of a read, the range's;
+   * of a write, the text's the write would have answered. It is the `count` a caller's `length`
+   * refusal is handed. A read and a write always state it; it is absent only from an error made
+   * without one.
+   */
+  declare readonly count?: number;
+
+  /** `bound` is the option's value, which the message states, and `count` the length refused. */
+  constructor(constraint: JsonPointerConstraint, bound?: number, count?: number) {
     super(`the text ${brokenLengthText(constraint, bound)}`);
     this.constraint = constraint;
     if (bound !== undefined) {
       this.bound = bound;
+    }
+    if (count !== undefined) {
+      this.count = count;
     }
   }
 }

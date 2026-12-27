@@ -204,7 +204,7 @@ describe('a refusal of a secret text', () => {
       if ('constraint' in answered) {
         expect(Object.keys(answered).sort()).toEqual(['bound', 'constraint']);
         expect(error).toBeInstanceOf(JsonPointerConstraintError);
-        expect(Object.keys(error).sort()).toEqual(['bound', 'constraint', 'name']);
+        expect(Object.keys(error).sort()).toEqual(['bound', 'constraint', 'count', 'name']);
       } else {
         expect(Object.keys(answered).sort()).toEqual(['index', 'reason']);
         expect(error).toBeInstanceOf(JsonPointerSyntaxError);
