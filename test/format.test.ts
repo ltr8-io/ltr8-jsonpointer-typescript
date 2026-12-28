@@ -338,8 +338,8 @@ describe('the writes', () => {
   });
 
   it('refuse by default the two values the hub refuses for max_length, and write them past it', () => {
-    // choice-length-limit.pointer.written.1 and choice-length-limit.fragment.written.1, refused at
-    // version 3 of the case format; the suite this port pins states them at version 2, written.
+    // choice-length-limit.pointer.written.1 and choice-length-limit.fragment.written.1, refused for
+    // max_length by the defaults at version 3 of the case format, which the suite's reader asks too.
     for (const [format, length, most] of [
       [TEXT, 1024, 8192],
       [FRAGMENT, 8192, 65_536],

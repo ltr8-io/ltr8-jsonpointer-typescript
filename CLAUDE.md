@@ -68,8 +68,20 @@ npm run smoke            # packs, installs into a throwaway project, imports it 
 CI runs the job on Node 24, the oldest `package.json` admits, and on the newest released line.
 
 `test/hub/` asks the library every case of the hub's conformance suite, through every entry point it
-gives the case's format; `test/hub/suite.ts` reads a suite to the contract in its `README.md`, and
-is the same file in every TypeScript port whose hub holds stated cases. It finds the hub where
+gives the case's format. `test/hub/suite.ts` is the reader: it reads a suite to the contract in its
+`README.md`, at version 3 of the case format, and judges each case. It holds nothing of this
+library, so that every TypeScript port whose hub is at version 3 copies it unchanged, with its own
+tests `test/hub/suite.test.ts` and `test/hub/engine.test.ts`; its header says what a library's
+adapter gives. `test/hub/engine.test.ts` proves, by a small made-up library, each part of the
+contract this library's suite does not reach, each by a wrong answer it fails.
+`test/hub/jsonpointer.ts` is this library's adapter: its three formats, their entry points, its
+refusals, the caller's refusals each read and write is asked through as well, the questions the
+hub's README asks of every accepted case through the functions of a pointer itself, and the figures
+a run comes to (`COUNTS`). `test/hub/jsonpointer.test.ts` runs the suite through it, and proves by
+planted wrong answers each comparison over this library's cases. Each case's judge tells a tally
+every entry point it asks, and is faulted for one the case's shape requires and it did not ask, and
+for one it asked that the shape does not require; the totals over the suite are held to exact
+figures, which change with the pin. The port declares no capability it lacks. It finds the hub where
 `LTR8_HUB_JSONPOINTER` names a checkout, or in the directory `LTR8_HUBS` names, or in
 `.references/hubs/`, or beside this repository. **A hub that is not found reads green**: its cases
 skip unless `LTR8_REQUIRE_HUB_VECTORS` is set, as CI and the release set it. The commit is pinned in
