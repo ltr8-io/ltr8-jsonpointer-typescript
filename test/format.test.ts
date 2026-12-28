@@ -1,3 +1,4 @@
+import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import {
   FRAGMENT_JSON_POINTER_FORMAT,
@@ -881,11 +882,18 @@ describe('the second fix round', () => {
   });
 
   it('octets of a subclass are read through the host, and not its length, subarray or species', () => {
+    const other = new ArrayBuffer(8);
     class Lying extends Uint8Array {
       static get [Symbol.species]() {
         return Array;
       }
       override get length() {
+        return 1;
+      }
+      override get buffer(): ArrayBuffer {
+        return other;
+      }
+      override get byteOffset() {
         return 1;
       }
       override subarray(): Uint8Array<ArrayBuffer> {
@@ -901,6 +909,67 @@ describe('the second fix round', () => {
     expect(FRAGMENT.readString(lying, 3, 5)).toBe('/c');
     expect(TEXT.isValid(lying)).toBe(true);
     expect(TEXT.readValue(lying, TOKENS)).toEqual(['ab', 'c']);
+  });
+
+  it("a read refusal is handed the caller's own text, never the library's view of it", () => {
+    for (const mine of [
+      'zz/a~2',
+      utf8('zz/a~2'),
+      new (class extends Uint8Array {})(utf8('zz/a~2')),
+    ]) {
+      const seen: unknown[] = [];
+      const readRefusal: JsonPointerReadRefusal = {
+        syntax: (text) => {
+          seen.push(text);
+          return new SyntaxError('mine');
+        },
+        length: (text) => {
+          seen.push(text);
+          return new RangeError('mine');
+        },
+      };
+      const format = jsonPointerFormat({ maxLength: 2, readRefusal });
+      expect(() => format.read(mine)).toThrow('mine');
+      expect(() => format.read(mine, 2, 6)).toThrow('mine');
+      const wide = jsonPointerFormat({ readRefusal });
+      expect(() => wide.read(mine)).toThrow('mine');
+      expect(() => wide.read(mine, 2, 6)).toThrow('mine');
+      expect(seen).toHaveLength(4);
+      for (const text of seen) {
+        expect(text).toBe(mine);
+      }
+    }
+  });
+
+  it('a Uint8Array is judged by the host brand: a forged view is no text, and no check throws', () => {
+    const forged = (view: object): Uint8Array => {
+      Object.setPrototypeOf(view, Uint8Array.prototype);
+      return view as unknown as Uint8Array;
+    };
+    for (const notText of [
+      forged(new DataView(utf8('/a').buffer)),
+      forged(new Float64Array([1, 2])),
+      forged(new Uint16Array([0x612f, 0x622f])),
+      forged(new Uint8ClampedArray(utf8('/a'))),
+      new Uint8ClampedArray(utf8('/a')) as unknown as Uint8Array,
+      vm.runInNewContext('new Uint8Array([0x2f, 0x61])') as Uint8Array,
+    ]) {
+      for (const format of [TEXT, FRAGMENT]) {
+        expect(format.isValid(notText)).toBe(false);
+        expect(format.tryRead(notText)).toBeUndefined();
+        expect(format.tryReadString(notText)).toBeUndefined();
+        expect(format.tryReadValue(notText, TOKENS)).toBeUndefined();
+        expect(() => format.read(notText)).toThrow('text must be a string or a Uint8Array');
+        expect(() => format.readValue(notText, TOKENS)).toThrow(TypeError);
+      }
+    }
+    class Sub extends Uint8Array {}
+    for (const text of [Buffer.from('/a'), new Sub(utf8('/a')), utf8('/a')]) {
+      for (const format of [TEXT, FRAGMENT]) {
+        expect(format.read(text)).toBe('/a');
+        expect(format.isValid(text)).toBe(true);
+      }
+    }
   });
 
   it('an Array or a revoked proxy given as octets is no text', () => {

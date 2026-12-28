@@ -17,7 +17,7 @@ import {
   minted,
   type JsonPointer,
 } from './pointer.js';
-import { octetsOf } from './octets.js';
+import { isUint8Array, octetsOf } from './octets.js';
 import { fragmentOctets, scanFragment, scanOctets, scanText } from './scan.js';
 
 /**
@@ -673,11 +673,11 @@ function settledRefusal<R>(refusal: R | undefined, name: string, methods: readon
 
 /**
  * Whether a value given as a text is one: a caller outside the type checker may give anything. An
- * object that only inherits from `Uint8Array` is an instance of it and no view, and throws where
- * its length is asked.
+ * object that only inherits from `Uint8Array`, a `DataView` or another typed array among them, is
+ * an instance of it and no `Uint8Array`, and is no text.
  */
 function isText(text: unknown): text is string | Uint8Array {
-  return typeof text === 'string' || (ArrayBuffer.isView(text) && text instanceof Uint8Array);
+  return typeof text === 'string' || isUint8Array(text);
 }
 
 function checkedText(text: unknown): string | Uint8Array {

@@ -161,15 +161,20 @@ describe('jsonPointerFragment', () => {
   });
 
   it('the fragment of a string cast to a pointer that holds a lone surrogate is refused', () => {
-    for (const cast of [
-      '/\uD800a',
-      '/\uD800',
-      '/\uDC00',
-      '/a\uD800\uD800x',
-      '/\uDBFF\uDBFF\uDC00',
-    ]) {
+    // Each with the UTF-16 index of the first lone surrogate, which its message states.
+    for (const [cast, index] of [
+      ['/\uD800a', 1],
+      ['/\uD800', 1],
+      ['/\uDC00', 1],
+      ['/a\uD800\uD800x', 2],
+      ['/\uDBFF\uDBFF\uDC00', 1],
+      ['/\uD83D\uDE00\uDC00', 3],
+    ] as const) {
       expect(() => jsonPointerFragment(cast as JsonPointer), JSON.stringify(cast)).toThrow(
         RangeError,
+      );
+      expect(() => jsonPointerFragment(cast as JsonPointer), JSON.stringify(cast)).toThrow(
+        new RegExp(`at index ${String(index)}$`, 'u'),
       );
     }
     expect(jsonPointerFragment('/\uD83D\uDE00' as JsonPointer)).toBe('/%F0%9F%98%80');

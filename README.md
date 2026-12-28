@@ -96,8 +96,11 @@ string and octets of a `Uint8Array`.
 Octets are read as the host holds them: a view's buffer, offset and length through the host's own
 `%TypedArray%` getters, and each octet by index, so that no `length`, `subarray`, species or
 iterator of a subclass of the caller's is used. A view over a detached buffer, and a view out of
-its buffer's bounds, hold no octets, as a view of length 0 does. A proxy is no `Uint8Array`, a
-revoked one included: a read throws a `TypeError` for it and a check answers `false`.
+its buffer's bounds, hold no octets, as a view of length 0 does. What is a `Uint8Array` is judged by
+the host's brand, the `%TypedArray%` getter of `Symbol.toStringTag`, and then by `instanceof`: a
+subclass and a `Buffer` are read, and a `Uint8Array` of another realm is not. A proxy is no
+`Uint8Array`, a revoked one included, and neither is a `DataView` or another typed array given
+`Uint8Array.prototype`: a read throws a `TypeError` for each and a check answers `false`.
 
 | Read                                       | Answers                                              |
 | ------------------------------------------ | ---------------------------------------------------- |
