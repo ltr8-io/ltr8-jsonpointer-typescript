@@ -66,6 +66,7 @@ function listing(reasons: Readonly<Record<string, boolean>>): Listing {
     constraints: LENGTHS,
     textConstraints: LENGTHS,
     writes: true,
+    writesValue: true,
   };
 }
 
@@ -76,22 +77,34 @@ export class CallerRefusal extends Error {
   }
 }
 
-function caller(kind: RefusalKind, name: string, more: Partial<PortRefusal> = {}): CallerRefusal {
-  return new CallerRefusal({ kind, name, ...more, caller: true });
+/** A refusal of the reader's caller refusal of a read, holding all the library handed it. */
+function read(
+  handed: { text: unknown; from: number; to: number; format: unknown },
+  kind: RefusalKind,
+  name: string,
+  more: Partial<PortRefusal> = {},
+): CallerRefusal {
+  return new CallerRefusal({ kind, name, ...more, caller: 'read', handed });
+}
+
+/** A refusal of the reader's caller refusal of a write. */
+function write(kind: RefusalKind, name: string, more: Partial<PortRefusal> = {}): CallerRefusal {
+  return new CallerRefusal({ kind, name, ...more, caller: 'write' });
 }
 
 /** The reader's read refusal: each method answers what it is handed. */
 export const READ: JsonPointerReadRefusal = {
-  syntax: (_text, _from, _to, _format, reason, index) => caller('syntax', reason, { index }),
-  length: (_text, _from, _to, _format, constraint, count, bound) =>
-    caller('constraint', constraint, { count, bound }),
+  syntax: (text, from, to, format, reason, index) =>
+    read({ text, from, to, format }, 'syntax', reason, { index }),
+  length: (text, from, to, format, constraint, count, bound) =>
+    read({ text, from, to, format }, 'constraint', constraint, { count, bound }),
 };
 
 /** The reader's write refusal: each method answers what it is handed. */
 export const WRITE: JsonPointerWriteRefusal = {
-  syntax: (_text, _format, reason, index) => caller('syntax', reason, { index }),
-  length: (_format, constraint, count, bound) => caller('constraint', constraint, { count, bound }),
-  unwritable: (_format, reason) => caller('unwritable', reason),
+  syntax: (_text, _format, reason, index) => write('syntax', reason, { index }),
+  length: (_format, constraint, count, bound) => write('constraint', constraint, { count, bound }),
+  unwritable: (_format, reason) => write('unwritable', reason),
 };
 
 /**
@@ -101,25 +114,19 @@ export const WRITE: JsonPointerWriteRefusal = {
 function refusal(thrown: unknown): PortRefusal | undefined {
   if (thrown instanceof CallerRefusal) return thrown.refusal;
   if (thrown instanceof JsonPointerSyntaxError) {
-    return { kind: 'syntax', name: thrown.reason, ...refusalFigures(thrown), caller: false };
+    return { kind: 'syntax', name: thrown.reason, ...refusalFigures(thrown) };
   }
   if (thrown instanceof JsonPointerConstraintError) {
     return {
       kind: 'constraint',
       name: thrown.constraint,
       ...refusalFigures(thrown),
-      caller: false,
     };
   }
   if (thrown instanceof JsonPointerTextError) {
-    return { kind: 'unwritable', name: thrown.reason, ...refusalFigures(thrown), caller: false };
+    return { kind: 'unwritable', name: thrown.reason, ...refusalFigures(thrown) };
   }
   return undefined;
-}
-
-/** Whether what making a format threw is its refusal of the options: a plain `RangeError`. */
-function refusesOptions(thrown: unknown): boolean {
-  return thrown instanceof RangeError && Object.getPrototypeOf(thrown) === RangeError.prototype;
 }
 
 function integer(options: Options, name: string): number | undefined {
@@ -271,7 +278,15 @@ const WRITES: readonly WriteEntry[] = [
  * reads a pointer that does not begin with `/`, and one to its end a `~` that ends it; the
  * character beyond U+FFFF before the text is two units of a string and four octets.
  */
-export const AROUND = { before: 'x\u{1F600}', after: '~' } as const;
+const AROUND = { before: 'x\u{1F600}', after: '~' } as const;
+
+/** The `max_length` a format holds, in its `options` as `maxLength`. */
+function heldLength(format: object): number | undefined {
+  const options: unknown = Reflect.get(format, 'options');
+  const held: unknown =
+    typeof options === 'object' && options !== null ? Reflect.get(options, 'maxLength') : undefined;
+  return typeof held === 'number' ? held : undefined;
+}
 
 /** Of a form, what its adapter is made of. */
 interface Form {
@@ -364,7 +379,8 @@ function outcomeText(outcome: { readonly value: unknown } | { readonly thrown: u
 
 /**
  * What {@link questions} asks of a case through {@link recorded}, by the library's names, of every
- * case's shape: nothing of a value or of options refused, which it asks no question of.
+ * case's shape: nothing of a value or of options refused, which it asks no question of. The
+ * factory it reads the pointer with is the format's, which the reader notes itself.
  */
 function questionsRequired(form: JsonPointerForm, c: HubCase): readonly string[] {
   if (c.accepted === undefined || c.value !== undefined) return [];
@@ -372,7 +388,6 @@ function questionsRequired(form: JsonPointerForm, c: HubCase): readonly string[]
   return [
     jsonPointerFromTokens.name,
     jsonPointerTokens.name,
-    jsonPointerFormat.name,
     jsonPointerParent.name,
     ...(tokens.length > 0 ? [jsonPointerChild.name] : []),
     ...(form === 'FRAGMENT' ? [jsonPointerFragment.name] : []),
@@ -384,12 +399,12 @@ function pointerFormat(fn: PointerFunctions, form: Form): FormatAdapter {
     listing: listing(form.reasons),
     factory: jsonPointerFormat.name,
     make: (options, asCaller) =>
-      jsonPointerFormat({
+      recorded(jsonPointerFormat, {
         ...optionsOf(form.name, options),
         ...(asCaller ? { readRefusal: READ, writeRefusal: WRITE } : {}),
       }),
     standard: form.standard,
-    refusesOptions,
+    optionsRefusal: RangeError,
     reads: READS,
     writes: WRITES,
     writeText: { name: 'writeString', check: 'isWritableString' },
@@ -397,6 +412,7 @@ function pointerFormat(fn: PointerFunctions, form: Form): FormatAdapter {
     value: pointerOf,
     valueFields: textTokens,
     around: AROUND,
+    heldLength,
     more: (c) => questions(fn, form.name, c),
     moreRequired: (c) => questionsRequired(form.name, c),
   };
@@ -421,9 +437,9 @@ function member(accepted: Json, name: string): Json {
 }
 
 /**
- * The three functions of a token against an array, as the reader asks a format's members: each a
- * read of a token, as a string and whole, that answers one member of a case's `accepted`, and
- * calls the library's function through {@link recorded}.
+ * The three functions of a token against an array, the package's plain functions, as the reader
+ * asks a format's members: each a read of a token, as a string and whole, that answers one member
+ * of a case's `accepted`, and calls its function through {@link recorded}.
  */
 const TOKEN_FUNCTIONS = Object.freeze({
   isJsonPointerArrayIndex: (token: string) => recorded(isJsonPointerArrayIndex, token),
@@ -431,31 +447,25 @@ const TOKEN_FUNCTIONS = Object.freeze({
   isJsonPointerAfterLast: (token: string) => recorded(isJsonPointerAfterLast, token),
 });
 
-/** What every case of `array-index` asks through {@link recorded}: each of the three. */
-const TOKEN_NAMES = [
-  isJsonPointerArrayIndex.name,
-  jsonPointerArrayIndex.name,
-  isJsonPointerAfterLast.name,
-];
-
 const ARRAY_INDEX: FormatAdapter = {
-  listing: { options: [], reasons: {}, constraints: [], writes: false },
-  // No function makes the three: the factory named is one of them, which the case asks in any
-  // case, since the reader holds a factory's name to the package's exports.
-  factory: jsonPointerArrayIndex.name,
+  listing: { options: [], reasons: {}, constraints: [], writes: false, writesValue: false },
+  // The adapter's own object of the package's three plain functions, each entry naming its export.
+  factory: 'the functions of a token',
+  factoryExported: false,
   make: (options, asCaller) => {
     if (options !== undefined) throw new TypeError('array-index has no option');
     if (asCaller) throw new TypeError("a function of a token takes no caller's refusal");
     return TOKEN_FUNCTIONS;
   },
 
-  refusesOptions: () => false,
+  optionsRefusal: TypeError,
   // A function of a token takes no refusal, and no case of the format refuses.
   callerRefusals: false,
   reads: [
     {
       name: 'isJsonPointerArrayIndex',
       kind: 'raising',
+      exported: isJsonPointerArrayIndex.name,
       ranged: false,
       answer: same,
       expected: (accepted) => member(accepted, 'array_index'),
@@ -463,6 +473,7 @@ const ARRAY_INDEX: FormatAdapter = {
     {
       name: 'jsonPointerArrayIndex',
       kind: 'raising',
+      exported: jsonPointerArrayIndex.name,
       ranged: false,
       answer: (answer) => (answer === undefined ? 'none' : (answer as Json)),
       expected: (accepted) => member(accepted, 'value'),
@@ -470,6 +481,7 @@ const ARRAY_INDEX: FormatAdapter = {
     {
       name: 'isJsonPointerAfterLast',
       kind: 'raising',
+      exported: isJsonPointerAfterLast.name,
       ranged: false,
       answer: same,
       expected: (accepted) => member(accepted, 'after_last'),
@@ -478,7 +490,6 @@ const ARRAY_INDEX: FormatAdapter = {
   refusal: () => undefined,
   readsOctets: false,
   around: AROUND,
-  moreRequired: () => TOKEN_NAMES,
 };
 
 /**
@@ -504,7 +515,7 @@ const ASKED: Readonly<Record<string, number>> = {
   jsonPointerArrayIndex: 302,
   'jsonPointerArrayIndex(string)': 302,
   jsonPointerChild: 1077,
-  jsonPointerFormat: 1148,
+  jsonPointerFormat: 28,
   jsonPointerFragment: 596,
   jsonPointerFromTokens: 2240,
   jsonPointerParent: 1120,
@@ -563,6 +574,9 @@ const ASKED: Readonly<Record<string, number>> = {
   writeString: 7979,
 };
 
+/** The hub's commit the figures are of, `HUB_PIN` of `scripts/fetch-references.sh`. */
+export const PIN = 'ed7d53dac85611320bd3f39580a618889ab61fe9';
+
 /** What the suite comes to at the pinned commit. It changes with the pin. */
 export const COUNTS: Counts = { run: 4031, skipped: {}, asked: ASKED };
 
@@ -571,6 +585,17 @@ export function jsonpointerAdapter(fn: PointerFunctions = LIBRARY): Adapter {
   return {
     hub: 'ltr8-jsonpointer',
     exports: EXPORTS,
+    // The commit of the hub these figures are of, which scripts/fetch-references.sh fetches.
+    pin: PIN,
+    // A refusal's class name and the name of its reason or constraint; its figures.
+    refusalFields: {
+      name: 'name',
+      reason: 'name',
+      constraint: 'name',
+      index: 'figure',
+      count: 'figure',
+      bound: 'bound',
+    },
     formats: {
       pointer: pointerFormat(fn, POINTER_FORM),
       fragment: pointerFormat(fn, FRAGMENT_FORM),

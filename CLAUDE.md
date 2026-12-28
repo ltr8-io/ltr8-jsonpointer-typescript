@@ -88,7 +88,8 @@ held to exact figures, which change with the pin. The port declares no capabilit
 the hub where `LTR8_HUB_JSONPOINTER` names a checkout, or in the directory `LTR8_HUBS` names, or in
 `.references/hubs/`, or beside this repository. **A hub that is not found reads green**: its cases
 skip unless `LTR8_REQUIRE_HUB_VECTORS` is set, as CI and the release set it. The commit is pinned in
-`scripts/fetch-references.sh`, and moving it is a change like any other.
+`scripts/fetch-references.sh`, which writes it to `PIN` beside the cases, and the adapter states it
+as `PIN`, which the reader holds the checkout to; moving it is a change like any other.
 
 Packing builds first (`prepack`), so an archive made by `npm pack` or any publish holds the source
 at hand, never a `dist/` left from an earlier build.

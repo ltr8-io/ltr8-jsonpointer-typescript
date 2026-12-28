@@ -12,16 +12,7 @@ import {
   type JsonPointerSyntaxReason,
   JsonPointerTextError,
 } from '../../src/index.js';
-import * as PACKAGE from '../../src/index.js';
-import {
-  AROUND,
-  CallerRefusal,
-  COUNTS,
-  jsonpointerAdapter,
-  LIBRARY,
-  READ,
-  WRITE,
-} from './jsonpointer.js';
+import { CallerRefusal, COUNTS, jsonpointerAdapter, LIBRARY, READ, WRITE } from './jsonpointer.js';
 import {
   codePointLength,
   describeHubSuite,
@@ -346,7 +337,7 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-jsonpointer, given a wron
                 kind: 'constraint',
                 name: 'MAX_LENGTH',
                 count: valueCount + 1,
-                caller: true,
+                caller: 'write',
               }),
           )(original)
         : original;
@@ -632,55 +623,8 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-jsonpointer, given a wron
     const c = first(
       (o) => o.format === 'pointer' && o.input !== undefined && o.refused?.reason === 'ESCAPE',
     );
-    // A character beyond U+FFFF stands before the range, so that the read of a range of a string
-    // itself, and not of octets alone, shows the index moved.
-    expect(/[\u{10000}-\u{10FFFF}]/u.test(AROUND.before)).toBe(true);
-    for (const member of ['read', 'readString']) {
-      const found = planted(c, member, counted);
-      differ(found, 'index');
-      expect(found.some((d) => d.includes(`.${member}(a range of a string)`))).toBe(true);
-    }
-  });
-
-  it('fails a case of options refused where the factory throws other than a plain RangeError', () => {
-    const c = first((o) => o.format === 'pointer' && o.refused?.options === true);
-    const fa = HUB?.adapter.formats[c.format];
-    if (HUB === undefined || fa === undefined) throw new Error('no format of pointer');
-    class Planted extends RangeError {}
-    const throwing = (error: Error) => {
-      const adapter = {
-        ...HUB.adapter,
-        formats: {
-          ...HUB.adapter.formats,
-          [c.format]: {
-            ...fa,
-            make: () => {
-              throw error;
-            },
-          },
-        },
-      };
-      return judgeCase({ ...HUB, adapter }, c);
-    };
-    expect(throwing(new RangeError('planted'))).toEqual([]);
-    for (const error of [
-      new TypeError('planted'),
-      new Error('planted'),
-      new JsonPointerConstraintError('MAX_LENGTH', 1024, 2000),
-      new Planted('planted'),
-    ]) {
-      differ(throwing(error), 'expected a refusal of them');
-    }
-  });
-
-  it("hands the reader each form's standard format, the package's own", () => {
-    for (const format of ['pointer', 'fragment']) {
-      const standard = jsonpointerAdapter().formats[format]?.standard;
-      expect(standard, format).toBeDefined();
-      if (standard !== undefined) {
-        expect(standard.format, format).toBe(Reflect.get(PACKAGE, standard.name));
-      }
-    }
+    differ(planted(c, 'read', counted), 'index');
+    differ(planted(c, 'readString', counted), 'index');
   });
 });
 
