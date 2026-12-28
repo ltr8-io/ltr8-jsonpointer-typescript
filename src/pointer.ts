@@ -1,5 +1,5 @@
 import { loneSurrogateIndex } from '@ltr8/unicode-units';
-import { isAdmitted, isHighSurrogate } from './scan.js';
+import { isAdmitted, isHighSurrogate, isLowSurrogate } from './scan.js';
 
 declare const brand: unique symbol;
 
@@ -14,9 +14,9 @@ declare const brand: unique symbol;
  * a `Set` as it stands, and it is written wherever text is. It holds no lone surrogate, so its
  * UTF-8 is well formed.
  *
- * Only a parse (`parseJsonPointer`, `parseJsonPointerFragment` and their `tryParse`),
- * {@link jsonPointerFromTokens}, {@link jsonPointerChild} and {@link jsonPointerParent} make
- * one, and the type says so: a string that came from none of them is not assignable to it.
+ * Only a read of a format (`read`, `tryRead`), {@link jsonPointerFromTokens},
+ * {@link jsonPointerChild} and {@link jsonPointerParent} make one, and the type says so: a string
+ * that came from none of them is not assignable to it.
  */
 export type JsonPointer = string & { readonly [brand]: true };
 
@@ -90,6 +90,11 @@ export function jsonPointerChild(pointer: JsonPointer, token: string): JsonPoint
  * two hexadecimal digits in upper case, as RFC 3986 section 2.1 recommends. A fragment has many
  * spellings; this is the one with the fewest percent-encodings, and every character of it is
  * ASCII.
+ *
+ * A pointer holds no lone surrogate. A string cast to `JsonPointer` that holds one has no UTF-8,
+ * and is refused, as {@link jsonPointerFromTokens} refuses such a token.
+ *
+ * @throws RangeError if `pointer` holds a surrogate that is not half of a pair
  */
 export function jsonPointerFragment(pointer: JsonPointer): string {
   let out = '';
@@ -105,6 +110,9 @@ export function jsonPointerFragment(pointer: JsonPointer): string {
     } else if (unit < 0x800) {
       out += percent(0xc0 | (unit >> 6)) + percent(0x80 | (unit & 0x3f));
     } else if (isHighSurrogate(unit)) {
+      if (!isLowSurrogate(pointer.charCodeAt(i + 1))) {
+        throw loneSurrogate(i);
+      }
       const codePoint = pointer.codePointAt(i) ?? 0;
       out +=
         percent(0xf0 | (codePoint >> 18)) +
@@ -112,6 +120,8 @@ export function jsonPointerFragment(pointer: JsonPointer): string {
         percent(0x80 | ((codePoint >> 6) & 0x3f)) +
         percent(0x80 | (codePoint & 0x3f));
       i++;
+    } else if (isLowSurrogate(unit)) {
+      throw loneSurrogate(i);
     } else {
       out +=
         percent(0xe0 | (unit >> 12)) +
@@ -121,6 +131,34 @@ export function jsonPointerFragment(pointer: JsonPointer): string {
     run = i + 1;
   }
   return run === 0 ? pointer : out + pointer.slice(run);
+}
+
+/**
+ * The length of {@link jsonPointerFragment}'s fragment of `pointer`, in code points, which are
+ * each of ASCII: an admitted character one, and three for each octet of the UTF-8 of every other.
+ */
+export function fragmentLength(pointer: JsonPointer): number {
+  let length = 0;
+  for (let i = 0; i < pointer.length; i++) {
+    const unit = pointer.charCodeAt(i);
+    if (isAdmitted(unit)) {
+      length += 1;
+    } else if (unit < 0x80) {
+      length += 3;
+    } else if (unit < 0x800) {
+      length += 6;
+    } else if (isHighSurrogate(unit)) {
+      length += 12;
+      i++;
+    } else {
+      length += 9;
+    }
+  }
+  return length;
+}
+
+function loneSurrogate(index: number): RangeError {
+  return new RangeError(`the pointer holds a lone surrogate at index ${String(index)}`);
 }
 
 function percent(octet: number): string {
@@ -136,6 +174,11 @@ function escaped(token: string): string {
   if (lone >= 0) {
     throw new RangeError(`a token holds a lone surrogate at index ${String(lone)}`);
   }
+  return escapedToken(token);
+}
+
+/** A token as a pointer's text writes it, a string its caller has judged. */
+export function escapedToken(token: string): string {
   // `~` first: a `/` written first would have its `~1` written `~01`.
   return token.includes('~') || token.includes('/')
     ? token.replaceAll('~', '~0').replaceAll('/', '~1')

@@ -12,9 +12,11 @@
  * representation of section 5 is a JSON string's own escaping, which a JSON parser reads.
  * Relative JSON Pointer and JSON Patch, RFC 6902, are not here.
  *
- * A text of more code points than the library's own default, 1,024 for a pointer and 8,192 for a
- * fragment, is refused before it is read. A parser made with a `maxLength` takes another. Making a
- * pointer and writing one are not bounded.
+ * A format reads and writes a pointer in one form under one set of options: the two of no other
+ * option are `STANDARD_JSON_POINTER_FORMAT` and `FRAGMENT_JSON_POINTER_FORMAT`, and
+ * `jsonPointerFormat` makes another. A text of more code points than the format's `maxLength`, by
+ * default 1,024 for a pointer and 8,192 for a fragment, is refused before it is read, and a format
+ * writes no longer text. Making a pointer from tokens, and its fragment, are not bounded.
  *
  * This is the whole surface, an explicit list.
  */
@@ -30,22 +32,22 @@ export {
   type JsonPointer,
 } from './pointer.js';
 
-// The value from its text and from a fragment, each a string or octets, and why either refuses: of
-// the default lengths, or of those a parser is made with.
+// The format: a pointer read from its text or from a fragment, each a string or octets, whole or
+// a range, and written back; the options it is made of, and what a refused read and write throw.
 export {
-  isValidJsonPointer,
-  isValidJsonPointerFragment,
-  jsonPointerFragmentParser,
-  jsonPointerFragmentRefusal,
-  jsonPointerParser,
-  jsonPointerRefusal,
-  parseJsonPointer,
-  parseJsonPointerFragment,
-  tryParseJsonPointer,
-  tryParseJsonPointerFragment,
-  type JsonPointerParser,
-  type JsonPointerParserOptions,
-} from './parser.js';
+  FRAGMENT_JSON_POINTER_FORMAT,
+  JSON_POINTER_READ_REFUSAL,
+  JSON_POINTER_WRITE_REFUSAL,
+  STANDARD_JSON_POINTER_FORMAT,
+  jsonPointerFormat,
+  type JsonPointerForm,
+  type JsonPointerFormat,
+  type JsonPointerFormatOptions,
+  type JsonPointerReadRefusal,
+  type JsonPointerValue,
+  type JsonPointerWriteRefusal,
+  type ResolvedJsonPointerFormatOptions,
+} from './format.js';
 
 // A token against an array.
 export {
@@ -54,15 +56,14 @@ export {
   jsonPointerArrayIndex,
 } from './arrayIndex.js';
 
-// Why and where a text was refused: thrown, and as data.
+// Why and where a text was refused, and why a value has no text.
 export {
   JsonPointerConstraintError,
   JsonPointerSyntaxError,
+  JsonPointerTextError,
   isJsonPointerParserError,
   type JsonPointerConstraint,
-  type JsonPointerConstraintRefusal,
   type JsonPointerParserError,
-  type JsonPointerRefusal,
   type JsonPointerSyntaxReason,
-  type JsonPointerSyntaxRefusal,
+  type JsonPointerTextReason,
 } from './errors.js';

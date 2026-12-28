@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  jsonPointerFragment,
-  jsonPointerFromTokens,
-  jsonPointerTokens,
-  parseJsonPointer,
-  parseJsonPointerFragment,
-} from '../src/index.js';
-import { ascii, utf8 } from './support.js';
+import { jsonPointerFragment, jsonPointerFromTokens, jsonPointerTokens } from '../src/index.js';
+import { ascii, utf8, FRAGMENT, POINTER } from './support.js';
 
 /**
  * Every row of RFC 6901 section 5's and section 6's tables, as the tokens each pointer names:
@@ -31,22 +25,22 @@ const ROWS: readonly (readonly [text: string, fragment: string, tokens: readonly
 
 describe("RFC 6901's examples", () => {
   it.each(ROWS)('the text %j reads to its tokens and is written back', (text, _, tokens) => {
-    const pointer = parseJsonPointer(text);
+    const pointer = POINTER.read(text);
     expect(jsonPointerTokens(pointer)).toEqual(tokens);
     expect(jsonPointerFromTokens(tokens)).toBe(text);
-    expect(parseJsonPointer(utf8(text))).toBe(pointer);
+    expect(POINTER.read(utf8(text))).toBe(pointer);
   });
 
   it.each(ROWS)('the fragment of %j is %j, read and written', (text, fragment, tokens) => {
-    const pointer = parseJsonPointerFragment(fragment);
+    const pointer = FRAGMENT.read(fragment);
     expect(pointer).toBe(text);
     expect(jsonPointerTokens(pointer)).toEqual(tokens);
     expect(jsonPointerFragment(jsonPointerFromTokens(tokens))).toBe(fragment);
-    expect(parseJsonPointerFragment(ascii(fragment))).toBe(pointer);
+    expect(FRAGMENT.read(ascii(fragment))).toBe(pointer);
   });
 
   it("reads section 4's ~01 as the token ~1, and never as a slash", () => {
-    expect(jsonPointerTokens(parseJsonPointer('/~01'))).toEqual(['~1']);
-    expect(jsonPointerTokens(parseJsonPointerFragment('/~01'))).toEqual(['~1']);
+    expect(jsonPointerTokens(POINTER.read('/~01'))).toEqual(['~1']);
+    expect(jsonPointerTokens(FRAGMENT.read('/~01'))).toEqual(['~1']);
   });
 });

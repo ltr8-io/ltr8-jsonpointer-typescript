@@ -4,9 +4,8 @@ import {
   isJsonPointerArrayIndex,
   jsonPointerArrayIndex,
   jsonPointerTokens,
-  parseJsonPointer,
-  parseJsonPointerFragment,
 } from '../src/index.js';
+import { FRAGMENT, POINTER } from './support.js';
 
 /** RFC 6901 section 4's `array-index` and its `-`, over a decoded token. */
 describe('a token against an array', () => {
@@ -72,13 +71,9 @@ describe('a token against an array', () => {
   });
 
   it('is judged decoded: as a pointer holds it, and not as a text writes it', () => {
-    expect(jsonPointerTokens(parseJsonPointer('/items/12/-'))).toEqual(['items', '12', '-']);
-    expect(jsonPointerArrayIndex(jsonPointerTokens(parseJsonPointer('/items/12/-'))[1] ?? '')).toBe(
-      12,
-    );
-    expect(
-      jsonPointerArrayIndex(jsonPointerTokens(parseJsonPointerFragment('/%31'))[0] ?? ''),
-    ).toBe(1);
+    expect(jsonPointerTokens(POINTER.read('/items/12/-'))).toEqual(['items', '12', '-']);
+    expect(jsonPointerArrayIndex(jsonPointerTokens(POINTER.read('/items/12/-'))[1] ?? '')).toBe(12);
+    expect(jsonPointerArrayIndex(jsonPointerTokens(FRAGMENT.read('/%31'))[0] ?? '')).toBe(1);
   });
 
   it.each([undefined, null, 0, 12, ['1'], {}])('answers no for %j, which is no token', (value) => {

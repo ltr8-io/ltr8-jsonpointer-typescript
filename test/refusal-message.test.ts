@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   JsonPointerConstraintError,
-  jsonPointerFragmentParser,
-  jsonPointerParser,
+  jsonPointerFormat,
   JsonPointerSyntaxError,
-  parseJsonPointer,
-  parseJsonPointerFragment,
 } from '../src/index.js';
-import { ascii, utf8 } from './support.js';
+import { ascii, utf8, FRAGMENT, POINTER, fragmentFormat } from './support.js';
 
 /**
  * A refusal's message states the reason and the index, and a constraint's the option and its
@@ -40,7 +37,7 @@ describe('the message of a refusal', () => {
   ];
 
   it.each(texts)('for the text %j states the reason and the index', (text, message) => {
-    expect(messageOf(() => parseJsonPointer(text))).toBe(message);
+    expect(messageOf(() => POINTER.read(text))).toBe(message);
   });
 
   const fragments: readonly (readonly [string, string])[] = [
@@ -57,35 +54,35 @@ describe('the message of a refusal', () => {
   ];
 
   it.each(fragments)('for the fragment %j states the reason and the index', (text, message) => {
-    expect(messageOf(() => parseJsonPointerFragment(text))).toBe(message);
+    expect(messageOf(() => FRAGMENT.read(text))).toBe(message);
   });
 
   it('of octets counts the index in octets', () => {
-    expect(messageOf(() => parseJsonPointer(Uint8Array.of(0x2f, 0x61, 0xc3, 0x28)))).toBe(
+    expect(messageOf(() => POINTER.read(Uint8Array.of(0x2f, 0x61, 0xc3, 0x28)))).toBe(
       'not a JSON Pointer: what is at index 2 is no Unicode character',
     );
-    expect(messageOf(() => parseJsonPointer(utf8('/\u00e9~')))).toBe(
+    expect(messageOf(() => POINTER.read(utf8('/\u00e9~')))).toBe(
       'not a JSON Pointer: the tilde at index 3 begins no escape',
     );
-    expect(messageOf(() => parseJsonPointerFragment(Uint8Array.of(0x2f, 0xc3, 0xa9)))).toBe(
+    expect(messageOf(() => FRAGMENT.read(Uint8Array.of(0x2f, 0xc3, 0xa9)))).toBe(
       'not a JSON Pointer: the character at index 1 is not one a URI fragment admits',
     );
-    expect(messageOf(() => parseJsonPointerFragment(ascii('/a%')))).toBe(
+    expect(messageOf(() => FRAGMENT.read(ascii('/a%')))).toBe(
       'not a JSON Pointer: the percent sign at index 2 lacks two hexadecimal digits after it',
     );
   });
 
   it('of a length states the option and its bound', () => {
-    expect(messageOf(() => parseJsonPointer(`/${'a'.repeat(1024)}`))).toBe(
+    expect(messageOf(() => POINTER.read(`/${'a'.repeat(1024)}`))).toBe(
       'the text is longer than maxLength, 1024 code points',
     );
-    expect(messageOf(() => parseJsonPointerFragment(`/${'a'.repeat(8192)}`))).toBe(
+    expect(messageOf(() => FRAGMENT.read(`/${'a'.repeat(8192)}`))).toBe(
       'the text is longer than maxLength, 8192 code points',
     );
-    expect(messageOf(() => jsonPointerParser({ minLength: 5 }).parse(utf8('/a')))).toBe(
+    expect(messageOf(() => jsonPointerFormat({ minLength: 5 }).read(utf8('/a')))).toBe(
       'the text is shorter than minLength, 5 code points',
     );
-    expect(messageOf(() => jsonPointerFragmentParser({ maxLength: 2 }).parse('/ab'))).toBe(
+    expect(messageOf(() => fragmentFormat({ maxLength: 2 }).read('/ab'))).toBe(
       'the text is longer than maxLength, 2 code points',
     );
   });
@@ -104,7 +101,7 @@ describe('the message of a refusal', () => {
 
   it('is of an error that is a SyntaxError, named for the library', () => {
     try {
-      parseJsonPointer('/~');
+      POINTER.read('/~');
       expect.unreachable();
     } catch (e) {
       expect(e).toBeInstanceOf(JsonPointerSyntaxError);

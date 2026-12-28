@@ -1,61 +1,33 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  isValidJsonPointer,
-  isValidJsonPointerFragment,
   jsonPointerChild,
   JsonPointerConstraintError,
   jsonPointerFragment,
-  jsonPointerFragmentParser,
-  jsonPointerFragmentRefusal,
   jsonPointerFromTokens,
-  jsonPointerParser,
-  jsonPointerRefusal,
+  jsonPointerFormat,
   JsonPointerSyntaxError,
-  parseJsonPointer,
-  parseJsonPointerFragment,
-  tryParseJsonPointer,
-  tryParseJsonPointerFragment,
-  type JsonPointerParser,
+  type JsonPointerFormat,
 } from '../src/index.js';
-import { NOT_TEXTS, utf8 } from './support.js';
+import { NOT_TEXTS, utf8, FRAGMENT, POINTER, fragmentFormat, refusalOf } from './support.js';
 
 /**
  * A text's length is judged before the text is, in code points, by the plain reads of each form
  * at its default and by a parser at the lengths it was made with.
  */
 
-type Reads = Omit<JsonPointerParser, 'options'>;
+type Reads = JsonPointerFormat;
 
-/** The plain reads of a pointer's text. */
-const PLAIN: Reads = {
-  parse: parseJsonPointer,
-  tryParse: tryParseJsonPointer,
-  isValid: isValidJsonPointer,
-  refusal: jsonPointerRefusal,
-};
-
-/** Each form: the plain reads of it, what makes a parser of it, and its two bounds. */
+/** Each form: the format of no option of it, what makes a format of it, and its two bounds. */
 const FORMS: readonly (readonly [
   name: string,
   plain: Reads,
-  parser: typeof jsonPointerParser,
+  parser: (options?: { minLength?: number; maxLength?: number }) => JsonPointerFormat,
   usual: number,
   most: number,
 ])[] = [
-  ['a pointer', PLAIN, jsonPointerParser, 1024, 8192],
-  [
-    'a fragment',
-    {
-      parse: parseJsonPointerFragment,
-      tryParse: tryParseJsonPointerFragment,
-      isValid: isValidJsonPointerFragment,
-      refusal: jsonPointerFragmentRefusal,
-    },
-    jsonPointerFragmentParser,
-    8192,
-    65_536,
-  ],
+  ['a pointer', POINTER, jsonPointerFormat, 1024, 8192],
+  ['a fragment', FRAGMENT, fragmentFormat, 8192, 65_536],
 ];
 
 /** A text of `length` characters of ASCII, a pointer and a fragment alike. */
@@ -79,12 +51,11 @@ function expectRefused(
   constraint: string,
   bound: number,
 ): void {
-  const answered = reads.refusal(text);
+  const answered = refusalOf(reads, text);
   expect(answered).toStrictEqual({ constraint, bound });
-  expect(Object.isFrozen(answered)).toBe(true);
-  expect(reads.tryParse(text)).toBeUndefined();
+  expect(reads.tryRead(text)).toBeUndefined();
   expect(reads.isValid(text)).toBe(false);
-  const error = thrownBy(() => reads.parse(text));
+  const error = thrownBy(() => reads.read(text));
   expect(error).toBeInstanceOf(JsonPointerConstraintError);
   expect(error).toBeInstanceOf(RangeError);
   expect(error).toMatchObject({ name: 'JsonPointerConstraintError', constraint, bound });
@@ -94,20 +65,24 @@ function expectRefused(
 describe.each(FORMS)('the length of %s', (_, plain, parserOf, usual, most) => {
   it('is at most the default where no other is given', () => {
     for (const reads of [plain, parserOf(), parserOf({})]) {
-      expect(reads.parse(ofLength(usual))).toBe(ofLength(usual));
-      expect(reads.parse(utf8(ofLength(usual)))).toBe(ofLength(usual));
+      expect(reads.read(ofLength(usual))).toBe(ofLength(usual));
+      expect(reads.read(utf8(ofLength(usual)))).toBe(ofLength(usual));
       for (const text of [ofLength(usual + 1), 'x'.repeat(usual + 1), ofLength(1 << 20)]) {
         expectRefused(reads, text, 'MAX_LENGTH', usual);
         expectRefused(reads, utf8(text), 'MAX_LENGTH', usual);
       }
-      expect(thrownBy(() => reads.parse('x'.repeat(usual)))).toBeInstanceOf(JsonPointerSyntaxError);
+      expect(thrownBy(() => reads.read('x'.repeat(usual)))).toBeInstanceOf(JsonPointerSyntaxError);
     }
-    expect(parserOf().options).toStrictEqual({ maxLength: usual });
+    expect(parserOf().options).toStrictEqual({
+      form: plain.options.form,
+      minLength: 0,
+      maxLength: usual,
+    });
   });
 
   it('is raised to the greatest a parser takes, and no further', () => {
     const parser = parserOf({ maxLength: most });
-    expect(parser.parse(ofLength(most))).toBe(ofLength(most));
+    expect(parser.read(ofLength(most))).toBe(ofLength(most));
     expectRefused(parser, ofLength(most + 1), 'MAX_LENGTH', most);
     for (const option of ['maxLength', 'minLength']) {
       expect(thrownBy(() => parserOf({ [option]: most + 1 }))).toEqual(
@@ -118,20 +93,20 @@ describe.each(FORMS)('the length of %s', (_, plain, parserOf, usual, most) => {
 
   it('is at least the least given, judged first', () => {
     const parser = parserOf({ minLength: 3, maxLength: 4 });
-    expect(parser.options).toStrictEqual({ minLength: 3, maxLength: 4 });
+    expect(parser.options).toMatchObject({ minLength: 3, maxLength: 4 });
     for (const text of ['', '/a', 'x', '%']) {
       expectRefused(parser, text, 'MIN_LENGTH', 3);
       expectRefused(parser, utf8(text), 'MIN_LENGTH', 3);
     }
-    expect(parser.parse('/ab')).toBe('/ab');
-    expect(parser.parse('/abc')).toBe('/abc');
+    expect(parser.read('/ab')).toBe('/ab');
+    expect(parser.read('/abc')).toBe('/abc');
     expectRefused(parser, '/abcd', 'MAX_LENGTH', 4);
-    expect(parser.refusal('xxx')).toMatchObject({ index: 0 });
+    expect(refusalOf(parser, 'xxx')).toMatchObject({ index: 0 });
   });
 
   it('may be held to nothing but the empty text', () => {
     const parser = parserOf({ maxLength: 0 });
-    expect(parser.parse('')).toBe('');
+    expect(parser.read('')).toBe('');
     expectRefused(parser, '/', 'MAX_LENGTH', 0);
     expect(parserOf({ minLength: -0 }).options.minLength).toBe(0);
   });
@@ -159,32 +134,32 @@ describe.each(FORMS)('the length of %s', (_, plain, parserOf, usual, most) => {
   });
 
   it('is stated by the message, with nothing of the text', () => {
-    expect(thrownBy(() => plain.parse(ofLength(usual + 1)))).toMatchObject({
+    expect(thrownBy(() => plain.read(ofLength(usual + 1)))).toMatchObject({
       message: `the text is longer than maxLength, ${String(usual)} code points`,
     });
-    expect(thrownBy(() => parserOf({ minLength: 5 }).parse('/a'))).toMatchObject({
+    expect(thrownBy(() => parserOf({ minLength: 5 }).read('/a'))).toMatchObject({
       message: 'the text is shorter than minLength, 5 code points',
     });
   });
 
-  it('is asked apart from the parser, which is frozen', () => {
+  it('is asked apart from the format, which is frozen', () => {
     const parser = parserOf({ maxLength: 2 });
     expect(Object.isFrozen(parser)).toBe(true);
     expect(Object.isFrozen(parser.options)).toBe(true);
-    const { parse, tryParse, isValid, refusal } = parser;
-    expect(parse('/a')).toBe('/a');
-    expect(tryParse('/ab')).toBeUndefined();
+    const { read, tryRead, isValid } = parser;
+    expect(read('/a')).toBe('/a');
+    expect(tryRead('/ab')).toBeUndefined();
     expect(isValid('/a')).toBe(true);
-    expect(refusal('/ab')).toEqual({ constraint: 'MAX_LENGTH', bound: 2 });
+    expect(refusalOf(parser, '/ab')).toEqual({ constraint: 'MAX_LENGTH', bound: 2 });
   });
 
   it('is of a text: what is none is answered as the plain reads answer it', () => {
     for (const value of NOT_TEXTS) {
       const text = value as string;
       for (const reads of [plain, parserOf()]) {
-        expect(() => reads.parse(text)).toThrow(new TypeError(NOT_A_TEXT));
-        expect(() => reads.refusal(text)).toThrow(new TypeError(NOT_A_TEXT));
-        expect(reads.tryParse(text)).toBeUndefined();
+        expect(() => reads.read(text)).toThrow(new TypeError(NOT_A_TEXT));
+        expect(() => refusalOf(reads, text)).toThrow(new TypeError(NOT_A_TEXT));
+        expect(reads.tryRead(text)).toBeUndefined();
         expect(reads.isValid(text)).toBe(false);
       }
     }
@@ -212,13 +187,16 @@ describe('a length in code points', () => {
       ['/%C3%A9', 7],
     ] as const) {
       const said = JSON.stringify(text);
-      const at = jsonPointerParser({ minLength: codePoints, maxLength: codePoints }).refusal(text);
+      const at = refusalOf(
+        jsonPointerFormat({ minLength: codePoints, maxLength: codePoints }),
+        text,
+      );
       expect(at ?? { reason: 'none' }, said).toHaveProperty('reason');
-      expect(jsonPointerParser({ maxLength: codePoints - 1 }).refusal(text), said).toEqual({
+      expect(refusalOf(jsonPointerFormat({ maxLength: codePoints - 1 }), text), said).toEqual({
         constraint: 'MAX_LENGTH',
         bound: codePoints - 1,
       });
-      expect(jsonPointerParser({ minLength: codePoints + 1 }).refusal(text), said).toEqual({
+      expect(refusalOf(jsonPointerFormat({ minLength: codePoints + 1 }), text), said).toEqual({
         constraint: 'MIN_LENGTH',
         bound: codePoints + 1,
       });
@@ -226,31 +204,31 @@ describe('a length in code points', () => {
   });
 
   it('admits a text longer in UTF-8 bytes than the bound, and refuses one longer in code points', () => {
-    const parser = jsonPointerParser({ maxLength: 4 });
+    const parser = jsonPointerFormat({ maxLength: 4 });
     for (const text of ['/\u20ac\u20ac\u20ac', '/\u{1f600}\u{1f600}\u{1f600}']) {
-      expect(parser.parse(text)).toBe(text);
-      expect(parser.parse(utf8(text))).toBe(text);
+      expect(parser.read(text)).toBe(text);
+      expect(parser.read(utf8(text))).toBe(text);
     }
     for (const text of ['/\u20ac\u20ac\u20ac\u20ac', '/\u{1f600}\u{1f600}\u{1f600}\u{1f600}']) {
       expectRefused(parser, text, 'MAX_LENGTH', 4);
       expectRefused(parser, utf8(text), 'MAX_LENGTH', 4);
     }
-    expectRefused(jsonPointerParser({ minLength: 3 }), '/\u{1f600}', 'MIN_LENGTH', 3);
-    expectRefused(jsonPointerParser({ minLength: 3 }), utf8('/\u{1f600}'), 'MIN_LENGTH', 3);
+    expectRefused(jsonPointerFormat({ minLength: 3 }), '/\u{1f600}', 'MIN_LENGTH', 3);
+    expectRefused(jsonPointerFormat({ minLength: 3 }), utf8('/\u{1f600}'), 'MIN_LENGTH', 3);
   });
 
   it('is of the default as the figure, of characters of any width', () => {
     const most = `/${'\u20ac'.repeat(1023)}`;
-    expect(parseJsonPointer(most)).toBe(most);
-    expect(parseJsonPointer(utf8(most))).toBe(most);
-    expectRefused(PLAIN, `${most}\u20ac`, 'MAX_LENGTH', 1024);
-    expectRefused(PLAIN, utf8(`${most}\u20ac`), 'MAX_LENGTH', 1024);
+    expect(POINTER.read(most)).toBe(most);
+    expect(POINTER.read(utf8(most))).toBe(most);
+    expectRefused(POINTER, `${most}\u20ac`, 'MAX_LENGTH', 1024);
+    expectRefused(POINTER, utf8(`${most}\u20ac`), 'MAX_LENGTH', 1024);
   });
 
   it('is that of the text octets encode in UTF-8, a maximal subpart that is not UTF-8 counting one', () => {
     const text = utf8('/\u20ac');
-    expect(jsonPointerParser({ maxLength: 2 }).parse(text)).toBe('/\u20ac');
-    expect(jsonPointerParser({ maxLength: 1 }).refusal(text)).toEqual({
+    expect(jsonPointerFormat({ maxLength: 2 }).read(text)).toBe('/\u20ac');
+    expect(refusalOf(jsonPointerFormat({ maxLength: 1 }), text)).toEqual({
       constraint: 'MAX_LENGTH',
       bound: 1,
     });
@@ -265,17 +243,17 @@ describe('a length in code points', () => {
       const said = JSON.stringify(octets);
       const bytes = Uint8Array.from(octets);
       expect(
-        jsonPointerParser({ minLength: codePoints, maxLength: codePoints }).refusal(bytes),
+        refusalOf(jsonPointerFormat({ minLength: codePoints, maxLength: codePoints }), bytes),
         said,
       ).toEqual({
         reason: 'ENCODING',
         index: 1,
       });
-      expect(jsonPointerParser({ maxLength: codePoints - 1 }).refusal(bytes), said).toEqual({
+      expect(refusalOf(jsonPointerFormat({ maxLength: codePoints - 1 }), bytes), said).toEqual({
         constraint: 'MAX_LENGTH',
         bound: codePoints - 1,
       });
-      expect(jsonPointerParser({ minLength: codePoints + 1 }).refusal(bytes), said).toEqual({
+      expect(refusalOf(jsonPointerFormat({ minLength: codePoints + 1 }), bytes), said).toEqual({
         constraint: 'MIN_LENGTH',
         bound: codePoints + 1,
       });
@@ -284,11 +262,11 @@ describe('a length in code points', () => {
 
   it('is of a fragment as it is written, before its characters are judged', () => {
     for (const text of ['/\u20ac', utf8('/\u20ac')]) {
-      expect(jsonPointerFragmentParser({ maxLength: 2 }).refusal(text)).toEqual({
+      expect(refusalOf(fragmentFormat({ maxLength: 2 }), text)).toEqual({
         reason: 'CHARACTER',
         index: 1,
       });
-      expect(jsonPointerFragmentParser({ maxLength: 1 }).refusal(text)).toEqual({
+      expect(refusalOf(fragmentFormat({ maxLength: 1 }), text)).toEqual({
         constraint: 'MAX_LENGTH',
         bound: 1,
       });

@@ -1,15 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   EMPTY_JSON_POINTER,
-  isValidJsonPointerFragment,
   jsonPointerFragment,
   jsonPointerFromTokens,
   type JsonPointerSyntaxReason,
   jsonPointerTokens,
-  parseJsonPointerFragment,
-  tryParseJsonPointerFragment,
+  type JsonPointer,
 } from '../src/index.js';
-import { ascii, NOT_TEXTS, refusal } from './support.js';
+import { ascii, NOT_TEXTS, refusal, FRAGMENT } from './support.js';
 
 /**
  * The URI fragment identifier form, RFC 6901 section 6: RFC 3986's `fragment`, then UTF-8, then
@@ -82,60 +80,57 @@ const REFUSED: readonly (readonly [string, JsonPointerSyntaxReason, number])[] =
   ['%C3%A9', 'START', 0],
 ];
 
-describe('parseJsonPointerFragment', () => {
+describe('FRAGMENT.read', () => {
   it.each(ACCEPTED)('reads %j to its tokens', (text, tokens) => {
-    const pointer = parseJsonPointerFragment(text);
+    const pointer = FRAGMENT.read(text);
     expect(jsonPointerTokens(pointer)).toEqual(tokens);
     expect(pointer).toBe(jsonPointerFromTokens(tokens));
-    expect(tryParseJsonPointerFragment(text)).toBe(pointer);
-    expect(isValidJsonPointerFragment(text)).toBe(true);
+    expect(FRAGMENT.tryRead(text)).toBe(pointer);
+    expect(FRAGMENT.isValid(text)).toBe(true);
   });
 
   it.each(ACCEPTED)('reads the ASCII octets of %j to the same pointer', (text) => {
-    const pointer = parseJsonPointerFragment(text);
+    const pointer = FRAGMENT.read(text);
     const octets = ascii(text);
-    expect(parseJsonPointerFragment(octets)).toBe(pointer);
-    expect(tryParseJsonPointerFragment(octets)).toBe(pointer);
-    expect(isValidJsonPointerFragment(octets)).toBe(true);
+    expect(FRAGMENT.read(octets)).toBe(pointer);
+    expect(FRAGMENT.tryRead(octets)).toBe(pointer);
+    expect(FRAGMENT.isValid(octets)).toBe(true);
   });
 
   it('reads the empty fragment to the pointer of no token', () => {
-    expect(parseJsonPointerFragment('')).toBe(EMPTY_JSON_POINTER);
-    expect(parseJsonPointerFragment(new Uint8Array(0))).toBe(EMPTY_JSON_POINTER);
+    expect(FRAGMENT.read('')).toBe(EMPTY_JSON_POINTER);
+    expect(FRAGMENT.read(new Uint8Array(0))).toBe(EMPTY_JSON_POINTER);
     expect(jsonPointerFragment(EMPTY_JSON_POINTER)).toBe('');
   });
 
   it.each(REFUSED)('refuses %j as %s at %i', (text, reason, index) => {
-    expect(refusal(() => parseJsonPointerFragment(text))).toBe(`${reason} ${String(index)}`);
-    expect(tryParseJsonPointerFragment(text)).toBeUndefined();
-    expect(isValidJsonPointerFragment(text)).toBe(false);
+    expect(refusal(() => FRAGMENT.read(text))).toBe(`${reason} ${String(index)}`);
+    expect(FRAGMENT.tryRead(text)).toBeUndefined();
+    expect(FRAGMENT.isValid(text)).toBe(false);
   });
 
   it('refuses an octet beyond ASCII as a character, as it refuses a character beyond it', () => {
     const beyond = Uint8Array.of(0x2f, 0xc3, 0xa9);
-    expect(refusal(() => parseJsonPointerFragment(beyond))).toBe('CHARACTER 1');
-    expect(tryParseJsonPointerFragment(beyond)).toBeUndefined();
-    expect(isValidJsonPointerFragment(beyond)).toBe(false);
+    expect(refusal(() => FRAGMENT.read(beyond))).toBe('CHARACTER 1');
+    expect(FRAGMENT.tryRead(beyond)).toBeUndefined();
+    expect(FRAGMENT.isValid(beyond)).toBe(false);
   });
 
   it('reads the part of a URI after its hash, as a slice and as a view of its octets', () => {
     const uri = 'https://example.com/doc#/a%20b/~0';
     const hash = uri.indexOf('#');
-    expect(jsonPointerTokens(parseJsonPointerFragment(uri.slice(hash + 1)))).toEqual(['a b', '~']);
-    expect(jsonPointerTokens(parseJsonPointerFragment(ascii(uri).subarray(hash + 1)))).toEqual([
-      'a b',
-      '~',
-    ]);
-    expect(refusal(() => parseJsonPointerFragment(uri.slice(hash)))).toBe('CHARACTER 0');
+    expect(jsonPointerTokens(FRAGMENT.read(uri.slice(hash + 1)))).toEqual(['a b', '~']);
+    expect(jsonPointerTokens(FRAGMENT.read(ascii(uri).subarray(hash + 1)))).toEqual(['a b', '~']);
+    expect(refusal(() => FRAGMENT.read(uri.slice(hash)))).toBe('CHARACTER 0');
     // The octets past the view complete no percent-encoding in it.
-    expect(refusal(() => parseJsonPointerFragment(ascii('/%2F').subarray(0, 3)))).toBe('PERCENT 1');
+    expect(refusal(() => FRAGMENT.read(ascii('/%2F').subarray(0, 3)))).toBe('PERCENT 1');
   });
 
   it.each(NOT_TEXTS)('throws a TypeError for %j, which the other reads answer', (value) => {
     const text = value as string;
-    expect(() => parseJsonPointerFragment(text)).toThrow(TypeError);
-    expect(tryParseJsonPointerFragment(text)).toBeUndefined();
-    expect(isValidJsonPointerFragment(text)).toBe(false);
+    expect(() => FRAGMENT.read(text)).toThrow(TypeError);
+    expect(FRAGMENT.tryRead(text)).toBeUndefined();
+    expect(FRAGMENT.isValid(text)).toBe(false);
   });
 });
 
@@ -157,11 +152,32 @@ describe('jsonPointerFragment', () => {
   it.each(WRITTEN)('writes the tokens %j as %j', (tokens, fragment) => {
     const pointer = jsonPointerFromTokens(tokens);
     expect(jsonPointerFragment(pointer)).toBe(fragment);
-    expect(parseJsonPointerFragment(fragment)).toBe(pointer);
+    expect(FRAGMENT.read(fragment)).toBe(pointer);
   });
 
   it('writes another spelling than the one read, of the same tokens', () => {
-    expect(jsonPointerFragment(parseJsonPointerFragment('/%61'))).toBe('/a');
-    expect(jsonPointerFragment(parseJsonPointerFragment('%2f%7e0'))).toBe('/~0');
+    expect(jsonPointerFragment(FRAGMENT.read('/%61'))).toBe('/a');
+    expect(jsonPointerFragment(FRAGMENT.read('%2f%7e0'))).toBe('/~0');
+  });
+
+  it('the fragment of a string cast to a pointer that holds a lone surrogate is refused', () => {
+    // Each with the UTF-16 index of the first lone surrogate, which its message states.
+    for (const [cast, index] of [
+      ['/\uD800a', 1],
+      ['/\uD800', 1],
+      ['/\uDC00', 1],
+      ['/a\uD800\uD800x', 2],
+      ['/\uDBFF\uDBFF\uDC00', 1],
+      ['/\uD83D\uDE00\uDC00', 3],
+    ] as const) {
+      expect(() => jsonPointerFragment(cast as JsonPointer), JSON.stringify(cast)).toThrow(
+        RangeError,
+      );
+      expect(() => jsonPointerFragment(cast as JsonPointer), JSON.stringify(cast)).toThrow(
+        new RegExp(`at index ${String(index)}$`, 'u'),
+      );
+    }
+    expect(jsonPointerFragment('/\uD83D\uDE00' as JsonPointer)).toBe('/%F0%9F%98%80');
+    expect(jsonPointerFragment('/\uD7FF\uE000' as JsonPointer)).toBe('/%ED%9F%BF%EE%80%80');
   });
 });

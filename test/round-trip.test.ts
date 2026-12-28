@@ -6,10 +6,8 @@ import {
   jsonPointerFromTokens,
   jsonPointerParent,
   jsonPointerTokens,
-  parseJsonPointer,
-  parseJsonPointerFragment,
 } from '../src/index.js';
-import { ascii, generator, utf8 } from './support.js';
+import { ascii, generator, utf8, FRAGMENT, POINTER } from './support.js';
 
 /**
  * Any tokens written in either form read back to the same tokens, as a string and as octets,
@@ -75,16 +73,16 @@ describe('tokens written and read back', () => {
       const pointer = jsonPointerFromTokens(tokens);
       expect(pointer).toBe(textOf(tokens));
       expect(jsonPointerTokens(pointer)).toEqual(tokens);
-      expect(parseJsonPointer(pointer)).toBe(pointer);
-      expect(parseJsonPointer(utf8(pointer))).toBe(pointer);
+      expect(POINTER.read(pointer)).toBe(pointer);
+      expect(POINTER.read(utf8(pointer))).toBe(pointer);
 
       const fragment = jsonPointerFragment(pointer);
       expect(fragment).toBe(
         // The host's writer encodes ten characters a fragment admits: $ & + , / : ; = ? @.
         encodeURIComponent(pointer).replace(/%(?:2[46BCF]|3[ABDF]|40)/gu, decodeURIComponent),
       );
-      expect(parseJsonPointerFragment(fragment)).toBe(pointer);
-      expect(parseJsonPointerFragment(ascii(fragment))).toBe(pointer);
+      expect(FRAGMENT.read(fragment)).toBe(pointer);
+      expect(FRAGMENT.read(ascii(fragment))).toBe(pointer);
 
       let built = EMPTY_JSON_POINTER;
       for (const part of tokens) {
