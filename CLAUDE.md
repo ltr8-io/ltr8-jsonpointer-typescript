@@ -78,7 +78,10 @@ contract this library's suite does not reach, each by a wrong answer it fails.
 refusals, the caller's refusals each read and write is asked through as well, the questions the
 hub's README asks of every accepted case through the functions of a pointer itself, and the figures
 a run comes to (`COUNTS`). `test/hub/jsonpointer.test.ts` runs the suite through it, and proves by
-planted wrong answers each comparison over this library's cases. Each case's judge tells a tally
+planted wrong answers each comparison over this library's cases, each plant held to the one
+comparison it names. Every function of the package the adapter calls goes through one recorder,
+which tells the tally the function's own name; the package's exports are held both ways to those
+the adapter asks and a list set aside by name, each with why. Each case's judge tells a tally
 every entry point it asks, and is faulted for one the case's shape requires and it did not ask, and
 for one it asked that the shape does not require; the totals over the suite are held to exact
 figures, which change with the pin. The port declares no capability it lacks. It finds the hub where

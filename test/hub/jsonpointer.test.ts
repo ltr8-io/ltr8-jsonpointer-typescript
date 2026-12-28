@@ -12,7 +12,16 @@ import {
   type JsonPointerSyntaxReason,
   JsonPointerTextError,
 } from '../../src/index.js';
-import { CallerRefusal, COUNTS, jsonpointerAdapter, LIBRARY, READ, WRITE } from './jsonpointer.js';
+import * as PACKAGE from '../../src/index.js';
+import {
+  ASKED_EXPORTS,
+  CallerRefusal,
+  COUNTS,
+  jsonpointerAdapter,
+  LIBRARY,
+  READ,
+  WRITE,
+} from './jsonpointer.js';
 import {
   codePointLength,
   describeHubSuite,
@@ -97,6 +106,44 @@ function moved(error: unknown, by: number, reason?: JsonPointerSyntaxReason): un
   return new JsonPointerSyntaxError(reason ?? error.reason, error.index + by);
 }
 
+/** The library's refusal `error`, without its own property `name`, as an error that holds none. */
+function without(name: string): (error: unknown) => unknown {
+  return (error) => {
+    if (typeof error === 'object' && error !== null) {
+      Object.defineProperty(error, name, { value: undefined });
+    }
+    return error;
+  };
+}
+
+/** The library's refusal `error`, holding `figure` as its property `name`, as one may not. */
+function holding(name: string, figure: number): (error: unknown) => unknown {
+  return (error) => {
+    if (typeof error === 'object' && error !== null) {
+      Object.defineProperty(error, name, { value: figure });
+    }
+    return error;
+  };
+}
+
+/**
+ * That the reader found a difference in `found`, and that every one names `comparison`, the one
+ * comparison a plant is made to prove.
+ */
+function differ(found: readonly string[], comparison: string): void {
+  expect(found).not.toEqual([]);
+  for (const difference of found) expect(difference).toContain(comparison);
+}
+
+/** `make`'s answer, made at the first call and kept. */
+function once<T>(make: () => T): () => T {
+  let held: { readonly value: T } | undefined;
+  return () => {
+    held ??= { value: make() };
+    return held.value;
+  };
+}
+
 /** The refusals the library hands the reader's caller refusals, in place of the reader's own. */
 interface Handed {
   readonly read: JsonPointerReadRefusal;
@@ -142,124 +189,151 @@ const loneSurrogate = (c: HubCase) =>
   c.value !== undefined && c.refused?.reason === 'LONE_SURROGATE';
 
 describe.skipIf(HUB === undefined)('the reader of ltr8-jsonpointer, given a wrong answer', () => {
-  it('fails a read refused for another reason, at another index, or of another kind', () => {
-    const c = first((o) => o.format === 'pointer' && o.refused?.reason === 'ESCAPE');
+  // Each plant below is held to the one comparison it names: every difference the reader states
+  // of it names that comparison, so that with the comparison turned off the test fails.
+  // The cases the plants are made in, found once the suite is read.
+  const some = once(() => {
+    const ascii = (o: HubCase) => o.input !== undefined && /^[\x20-\x7e]*$/u.test(o.input);
+    const escape = first(
+      (o) =>
+        o.format === 'pointer' &&
+        ascii(o) &&
+        o.refused?.reason === 'ESCAPE' &&
+        (o.refused.index ?? 0) + 1 < (o.input?.length ?? 0),
+    );
+    const start = first((o) => o.format === 'pointer' && ascii(o) && o.refused?.reason === 'START');
+    const length = first((o) => o.format === 'pointer' && o.input !== undefined && ofLength(o));
+    const count = length.refused?.count ?? 0;
+    const set = length.options?.max_length;
+    const bound = typeof set === 'number' ? set : 1024;
+    const value = first((o) => o.format === 'fragment' && o.value !== undefined && ofLength(o));
+    const valueCount = value.refused?.count ?? 0;
+    const valueSet = value.options?.max_length;
+    const valueBound = typeof valueSet === 'number' ? valueSet : 8192;
+    const lone = first((o) => o.format === 'pointer' && loneSurrogate(o));
+    return { escape, start, length, count, bound, value, valueCount, valueBound, lone };
+  });
+  const constraint = (b: number, n: number | undefined) => () =>
+    new JsonPointerConstraintError('MAX_LENGTH', b, n);
+
+  it('fails a refusal of another reason, or of another kind', () => {
+    const { escape, start, value, lone } = some();
+    differ(
+      planted(
+        escape,
+        'read',
+        refusing((e) => moved(e, 0, 'START')),
+      ),
+      'another kind or name',
+    );
+    differ(planted(escape, 'readValue', refusing(constraint(1024, 9))), 'another kind or name');
+    differ(
+      planted(
+        start,
+        'writeString',
+        refusing((e) => moved(e, 0, 'ESCAPE')),
+      ),
+      'another kind',
+    );
+    differ(planted(lone, 'writeParts', refusing(constraint(1024, 9))), 'another kind or name');
+    differ(
+      planted(
+        value,
+        'writeParts',
+        refusing(() => new JsonPointerTextError('LONE_SURROGATE')),
+      ),
+      'another kind or name',
+    );
+    differ(
+      planted(
+        escape,
+        'readString',
+        refusing(() => new RangeError('planted')),
+      ),
+      'threw',
+    );
+  });
+
+  it('fails a refusal at another index, or of no index', () => {
+    const { escape, start } = some();
     expect(
       planted(
-        c,
+        escape,
         'read',
         refusing((e) => moved(e, 0)),
       ),
     ).toEqual([]);
-    expect(
+    differ(
       planted(
-        c,
-        'read',
-        refusing((e) => moved(e, 0, 'START')),
-      ),
-    ).not.toEqual([]);
-    expect(
-      planted(
-        c,
+        escape,
         'read',
         refusing((e) => moved(e, 1)),
       ),
-    ).not.toEqual([]);
-    expect(
+      'the index',
+    );
+    differ(
       planted(
-        c,
-        'read',
-        refusing(() => new JsonPointerConstraintError('MAX_LENGTH', 1024, 2000)),
-      ),
-    ).not.toEqual([]);
-    expect(
-      planted(
-        c,
-        'read',
-        refusing(() => new RangeError('planted')),
-      ),
-    ).not.toEqual([]);
-    const fragment = first((o) => o.format === 'fragment' && o.refused?.reason === 'PERCENT');
-    expect(
-      planted(
-        fragment,
-        'readValue',
-        refusing((e) => moved(e, 0, 'CHARACTER')),
-      ),
-    ).not.toEqual([]);
-    expect(
-      planted(
-        fragment,
-        'readString',
-        refusing((e) => moved(e, -1)),
-      ),
-    ).not.toEqual([]);
-    const text = first((o) => o.format === 'pointer' && o.refused?.reason === 'START');
-    expect(
-      planted(
-        text,
+        start,
         'writeString',
         refusing((e) => moved(e, 1)),
       ),
-    ).not.toEqual([]);
-    expect(
-      planted(
-        text,
-        'writeString',
-        refusing((e) => moved(e, 0, 'ESCAPE')),
-      ),
-    ).not.toEqual([]);
+      'the index',
+    );
+    differ(planted(escape, 'readString', refusing(without('index'))), 'no index');
+    // An index where none is due: every reason of this hub names one, and the engine compares no
+    // index of a constraint, so no case of the suite can show one wrong.
   });
 
-  it('fails a refusal for a length of another count or bound, and a caller refusal of another', () => {
-    const c = first((o) => o.format === 'pointer' && o.input !== undefined && ofLength(o));
-    const count = c.refused?.count ?? 0;
-    const set = c.options?.max_length;
-    const bound = typeof set === 'number' ? set : 1024;
-    const error = (b: number, n: number | undefined) => () =>
-      new JsonPointerConstraintError('MAX_LENGTH', b, n);
-    expect(planted(c, 'read', refusing(error(bound, count)))).toEqual([]);
-    expect(planted(c, 'read', refusing(error(bound, count + 1)))).not.toEqual([]);
-    expect(planted(c, 'read', refusing(error(bound, undefined)))).not.toEqual([]);
-    expect(planted(c, 'read', refusing(error(bound + 1, count)))).not.toEqual([]);
-    expect(planted(c, 'writeString', refusing(error(bound - 1, count)))).not.toEqual([]);
-    expect(planted(c, 'writeString', refusing(error(bound, count + 1)))).not.toEqual([]);
-    const value = first((o) => o.format === 'fragment' && o.value !== undefined && ofLength(o));
-    const n = value.refused?.count ?? 0;
-    expect(planted(value, 'writeParts', refusing(error(8192, n + 1)))).not.toEqual([]);
-    expect(planted(value, 'write', refusing(error(8192, n - 1)))).not.toEqual([]);
-    const handed = (original: Member, caller: boolean): Member =>
-      caller
+  it('fails a refusal for a length of another count, of none, or of one where none is due', () => {
+    const { escape, length, count, bound, value, valueCount, valueBound, lone } = some();
+    expect(planted(length, 'read', refusing(constraint(bound, count)))).toEqual([]);
+    differ(planted(length, 'read', refusing(constraint(bound, count + 1))), 'the count');
+    differ(planted(length, 'read', refusing(constraint(bound, undefined))), 'the count');
+    differ(planted(length, 'writeString', refusing(constraint(bound, count + 1))), 'the count');
+    differ(
+      planted(value, 'writeParts', refusing(constraint(valueBound, valueCount + 1))),
+      'the count',
+    );
+    differ(planted(value, 'write', refusing(constraint(valueBound, valueCount - 1))), 'the count');
+    differ(
+      planted(escape, 'read', refusing(holding('count', 3))),
+      'a count, where the refusal holds none',
+    );
+    differ(
+      planted(lone, 'writeParts', refusing(holding('count', 3))),
+      'a count, where the refusal holds none',
+    );
+  });
+
+  it('fails a refusal for a length of another bound', () => {
+    const { length, count, bound, value, valueCount, valueBound } = some();
+    differ(planted(length, 'read', refusing(constraint(bound + 1, count))), 'the bound');
+    differ(planted(length, 'writeString', refusing(constraint(bound - 1, count))), 'the bound');
+    differ(
+      planted(value, 'writeParts', refusing(constraint(valueBound + 1, valueCount))),
+      'the bound',
+    );
+  });
+
+  it('fails a refusal of the caller of other figures than the library hands it', () => {
+    const { value, valueCount } = some();
+    const caller = (original: Member, asCaller: boolean): Member =>
+      asCaller
         ? refusing(
             () =>
               new CallerRefusal({
                 kind: 'constraint',
                 name: 'MAX_LENGTH',
-                count: n + 1,
+                count: valueCount + 1,
                 caller: true,
               }),
           )(original)
         : original;
-    expect(planted(value, 'writeParts', handed)).not.toEqual([]);
-    expect(planted(value, 'writeParts', refusing(error(8193, n)))).not.toEqual([]);
-    const least = first(
-      (o) =>
-        o.value !== undefined && o.refused?.constraint === 'min_length' && o.format === 'pointer',
-    );
-    expect(
-      planted(
-        least,
-        'write',
-        refusing(() => new JsonPointerConstraintError('MAX_LENGTH', 1024, least.refused?.count)),
-      ),
-    ).not.toEqual([]);
+    differ(planted(value, 'writeParts', caller), 'the count');
   });
 
   it("fails a caller refusal handed another bound, count or index than the library's", () => {
-    const read = first((o) => o.format === 'pointer' && o.input !== undefined && ofLength(o));
-    const write = first((o) => o.format === 'fragment' && o.value !== undefined && ofLength(o));
-    const text = first((o) => o.format === 'pointer' && o.refused?.reason === 'ESCAPE');
-    const lone = first((o) => o.format === 'pointer' && loneSurrogate(o));
+    const { escape, start, length, value, lone } = some();
     const plus = (by: number): Handed => ({
       read: {
         syntax: (t, f, to, format, reason, index) =>
@@ -290,41 +364,51 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-jsonpointer, given a wron
       read: READ,
       write: { ...WRITE, unwritable: (format) => WRITE.length(format, 'MAX_LENGTH', 0, 0) },
     };
-    for (const c of [read, write, text, lone]) expect(handedTo(c, plus(0))).toEqual([]);
-    expect(handedTo(read, plus(1))).not.toEqual([]);
-    expect(handedTo(write, plus(1))).not.toEqual([]);
-    expect(handedTo(text, plus(1))).not.toEqual([]);
-    expect(handedTo(read, counted(1))).not.toEqual([]);
-    expect(handedTo(write, counted(1))).not.toEqual([]);
-    expect(handedTo(lone, unwritable)).not.toEqual([]);
+    for (const c of [length, value, escape, start, lone]) expect(handedTo(c, plus(0))).toEqual([]);
+    differ(handedTo(length, plus(1)), 'the bound');
+    differ(handedTo(value, plus(1)), 'the bound');
+    differ(handedTo(escape, plus(1)), 'the index');
+    differ(handedTo(start, plus(1)), 'the index');
+    differ(handedTo(length, counted(1)), 'the count');
+    differ(handedTo(value, counted(1)), 'the count');
+    differ(handedTo(lone, unwritable), 'another kind or name');
   });
 
   it('fails a write of a lone surrogate written, refused for a length, or refused as a text', () => {
     const c = first((o) => o.format === 'pointer' && loneSurrogate(o));
-    expect(planted(c, 'writeParts', () => () => '/a')).not.toEqual([]);
-    expect(
+    differ(
+      planted(c, 'writeParts', () => () => '/a'),
+      '.writeParts',
+    );
+    differ(
       planted(
         c,
         'writeParts',
         refusing(() => new JsonPointerConstraintError('MAX_LENGTH', 1024, 2000)),
       ),
-    ).not.toEqual([]);
-    expect(
+      '.writeParts',
+    );
+    differ(
       planted(
         c,
         'writeParts',
         refusing(() => new RangeError('planted')),
       ),
-    ).not.toEqual([]);
-    expect(planted(c, 'isWritableParts', () => () => true)).not.toEqual([]);
+      '.writeParts',
+    );
+    differ(
+      planted(c, 'isWritableParts', () => () => true),
+      '.isWritableParts',
+    );
     const fragment = first((o) => o.format === 'fragment' && loneSurrogate(o));
-    expect(
+    differ(
       planted(
         fragment,
         'writeParts',
         refusing(() => new JsonPointerSyntaxError('ENCODING', 0)),
       ),
-    ).not.toEqual([]);
+      '.writeParts',
+    );
     expect(
       planted(
         fragment,
@@ -337,28 +421,83 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-jsonpointer, given a wron
   it('fails a value read, a text written and a check, each of one entry point alone', () => {
     const c = first(accepted('pointer'));
     const other = '/planted' as JsonPointer;
-    expect(planted(c, 'read', () => () => other)).not.toEqual([]);
-    expect(planted(c, 'tryRead', () => () => undefined)).not.toEqual([]);
-    expect(planted(c, 'isValid', () => () => false)).not.toEqual([]);
-    expect(planted(c, 'readValue', () => () => ['planted'])).not.toEqual([]);
-    expect(planted(c, 'tryReadValue', () => () => ['planted'])).not.toEqual([]);
-    expect(planted(c, 'readString', () => () => other)).not.toEqual([]);
-    expect(planted(c, 'tryReadString', () => () => other)).not.toEqual([]);
-    expect(planted(c, 'write', () => () => other)).not.toEqual([]);
-    expect(planted(c, 'writeParts', () => () => other)).not.toEqual([]);
-    expect(planted(c, 'isWritable', () => () => false)).not.toEqual([]);
-    expect(planted(c, 'isWritableParts', () => () => false)).not.toEqual([]);
-    expect(planted(c, 'writeString', () => (text) => `${String(text)}/`)).not.toEqual([]);
-    expect(planted(c, 'isWritableString', () => () => false)).not.toEqual([]);
+    const read = planted(c, 'read', () => () => other);
+    expect(read.some((d) => d.includes('.read('))).toBe(true);
+    differ(
+      planted(c, 'tryRead', () => () => undefined),
+      '.tryRead',
+    );
+    differ(
+      planted(c, 'isValid', () => () => false),
+      '.isValid',
+    );
+    differ(
+      planted(c, 'readValue', () => () => ['planted']),
+      '.readValue',
+    );
+    differ(
+      planted(c, 'tryReadValue', () => () => ['planted']),
+      '.tryReadValue',
+    );
+    differ(
+      planted(c, 'readString', () => () => other),
+      '.readString',
+    );
+    differ(
+      planted(c, 'tryReadString', () => () => other),
+      '.tryReadString',
+    );
+    differ(
+      planted(c, 'write', () => () => other),
+      '.write',
+    );
+    differ(
+      planted(c, 'writeParts', () => () => other),
+      '.writeParts',
+    );
+    differ(
+      planted(c, 'isWritable', () => () => false),
+      '.isWritable',
+    );
+    differ(
+      planted(c, 'isWritableParts', () => () => false),
+      '.isWritableParts',
+    );
+    differ(
+      planted(c, 'writeString', () => (text) => `${String(text)}/`),
+      '.writeString',
+    );
+    differ(
+      planted(c, 'isWritableString', () => () => false),
+      '.isWritableString',
+    );
     // A fragment read from a spelling of more encodings than the one written.
     const fragment = first((o) => accepted('fragment')(o) && o.input !== o.written);
-    expect(planted(fragment, 'write', () => () => fragment.input)).not.toEqual([]);
-    expect(planted(fragment, 'writeParts', () => () => fragment.input)).not.toEqual([]);
-    expect(planted(fragment, 'readValue', () => () => [])).not.toEqual([]);
+    differ(
+      planted(fragment, 'write', () => () => fragment.input),
+      '.write',
+    );
+    differ(
+      planted(fragment, 'writeParts', () => () => fragment.input),
+      '.writeParts',
+    );
+    differ(
+      planted(fragment, 'readValue', () => () => []),
+      '.readValue',
+    );
     const refused = first((o) => o.format === 'pointer' && o.refused?.reason === 'START');
-    expect(planted(refused, 'isValid', () => () => true)).not.toEqual([]);
-    expect(planted(refused, 'tryRead', () => () => '')).not.toEqual([]);
-    expect(planted(refused, 'isWritableString', () => () => true)).not.toEqual([]);
+    differ(
+      planted(refused, 'isValid', () => () => true),
+      '.isValid',
+    );
+    differ(
+      planted(refused, 'tryRead', () => () => ''),
+      '.tryRead',
+    );
+    differ(
+      planted(refused, 'isWritableString', () => () => true),
+      '.isWritableString',
+    );
   });
 
   it('fails each answer of a token against an array', () => {
@@ -366,17 +505,33 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-jsonpointer, given a wron
       (o) => o.format === 'array-index' && JSON.stringify(o.accepted).includes('"value"'),
     );
     const after = first((o) => o.format === 'array-index' && o.input === '-');
-    expect(planted(index, 'isJsonPointerArrayIndex', () => () => false)).not.toEqual([]);
-    expect(planted(index, 'jsonPointerArrayIndex', () => () => undefined)).not.toEqual([]);
-    expect(
+    differ(
+      planted(index, 'isJsonPointerArrayIndex', () => () => false),
+      '.isJsonPointerArrayIndex',
+    );
+    differ(
+      planted(index, 'jsonPointerArrayIndex', () => () => undefined),
+      '.jsonPointerArrayIndex',
+    );
+    differ(
       planted(index, 'jsonPointerArrayIndex', (original) => (...args) => {
         const held = original(...args);
         return typeof held === 'number' ? held + 1 : held;
       }),
-    ).not.toEqual([]);
-    expect(planted(after, 'jsonPointerArrayIndex', () => () => 0)).not.toEqual([]);
-    expect(planted(after, 'isJsonPointerAfterLast', () => () => false)).not.toEqual([]);
-    expect(planted(index, 'isJsonPointerAfterLast', () => () => true)).not.toEqual([]);
+      '.jsonPointerArrayIndex',
+    );
+    differ(
+      planted(after, 'jsonPointerArrayIndex', () => () => 0),
+      '.jsonPointerArrayIndex',
+    );
+    differ(
+      planted(after, 'isJsonPointerAfterLast', () => () => false),
+      '.isJsonPointerAfterLast',
+    );
+    differ(
+      planted(index, 'isJsonPointerAfterLast', () => () => true),
+      '.isJsonPointerAfterLast',
+    );
   });
 
   it('fails each question of a pointer itself answered wrongly', () => {
@@ -386,28 +541,32 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-jsonpointer, given a wron
       (o) => o.format === 'pointer' && Array.isArray(o.accepted) && o.accepted.length === 0,
     );
     const wrong = '/planted' as JsonPointer;
-    // A text that the tokens planted beside it read back: the pointer made alone is wrong.
+    // A text, of tokens, that the tokens planted beside it read back: the pointer made alone is
+    // wrong.
     const mark = '\u200B';
     const marked = {
       fromTokens: (tokens: readonly string[]) =>
-        `${LIBRARY.fromTokens(tokens)}${mark}` as JsonPointer,
+        tokens.length === 0
+          ? LIBRARY.fromTokens(tokens)
+          : (`${LIBRARY.fromTokens(tokens)}${mark}` as JsonPointer),
       tokens: (made: JsonPointer) => LIBRARY.tokens(made.replace(mark, '') as JsonPointer),
     };
     for (const c of [pointer, fragment]) {
       expect(asked(c, {})).toEqual([]);
-      expect(asked(c, marked)).not.toEqual([]);
-      expect(asked(c, { tokens: () => ['planted'] })).not.toEqual([]);
-      expect(asked(c, { parent: () => wrong })).not.toEqual([]);
-      expect(asked(c, { parent: () => undefined })).not.toEqual([]);
-      expect(asked(c, { child: () => wrong })).not.toEqual([]);
-      expect(asked(c, { empty: wrong })).not.toEqual([]);
-      expect(
+      differ(asked(c, marked), 'the pointer made is');
+      differ(asked(c, { tokens: () => ['planted'] }), 'jsonPointerTokens of the pointer made');
+      differ(asked(c, { parent: () => wrong }), 'jsonPointerParent');
+      differ(asked(c, { parent: () => undefined }), 'jsonPointerParent');
+      differ(asked(c, { child: () => wrong }), 'jsonPointerChild');
+      differ(asked(c, { empty: wrong }), 'the pointer of no tokens');
+      differ(
         asked(c, {
           fromTokens: (tokens) => (tokens.length === 0 ? wrong : LIBRARY.fromTokens(tokens)),
         }),
-      ).not.toEqual([]);
+        'the pointer of no tokens',
+      );
     }
-    expect(asked(empty, { parent: () => '' as JsonPointer })).not.toEqual([]);
+    differ(asked(empty, { parent: () => '' as JsonPointer }), 'jsonPointerParent');
     // The pointer read respelt in its last token alone, whose parent and child are right.
     const respelt = (options: JsonPointerFormatOptions, text: string | Uint8Array) =>
       LIBRARY.read(options, text).replace(/~0([^/]*)$/u, '~00$1') as JsonPointer;
@@ -421,9 +580,9 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-jsonpointer, given a wron
       );
     };
     const escaped = first((o) => accepted('pointer')(o) && lastEscaped(o));
-    expect(asked(escaped, { read: respelt })).not.toEqual([]);
-    expect(asked(fragment, { fragment: () => 'planted' })).not.toEqual([]);
-    expect(asked(fragment, { fragment: () => fragment.input ?? '' })).not.toEqual([]);
+    differ(asked(escaped, { read: respelt }), 'the pointer read is');
+    differ(asked(fragment, { fragment: () => 'planted' }), 'jsonPointerFragment');
+    differ(asked(fragment, { fragment: () => fragment.input ?? '' }), 'jsonPointerFragment');
   });
 
   it('fails a range read whose index counts code points before its range', () => {
@@ -448,7 +607,41 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-jsonpointer, given a wron
     const c = first(
       (o) => o.format === 'pointer' && o.input !== undefined && o.refused?.reason === 'ESCAPE',
     );
-    expect(planted(c, 'read', counted)).not.toEqual([]);
-    expect(planted(c, 'readString', counted)).not.toEqual([]);
+    differ(planted(c, 'read', counted), 'index');
+    differ(planted(c, 'readString', counted), 'index');
+  });
+});
+
+/**
+ * The package's exports the reader asks no question of, each with why: a new export is then a
+ * fault here until the adapter asks it or it is set aside by name.
+ */
+const SET_ASIDE: Readonly<Record<string, string>> = {
+  JSON_POINTER_READ_REFUSAL:
+    "the library's read refusal, through which each format made without the reader's refusals " +
+    "throws; format.test.ts holds it, 'of the library is frozen, and holds nothing of what it is " +
+    "handed'",
+  JSON_POINTER_WRITE_REFUSAL:
+    "the library's write refusal, as JSON_POINTER_READ_REFUSAL, held by the same test",
+  isJsonPointerParserError:
+    "a type guard of a read's two errors, which judges no text; parser-error.test.ts holds it, " +
+    "'isJsonPointerParserError'",
+};
+
+describe("the package's exports", () => {
+  it('are those the adapter asks, and those set aside by name, both ways', () => {
+    expect(Object.keys(PACKAGE).sort()).toEqual(
+      [...Object.keys(ASKED_EXPORTS), ...Object.keys(SET_ASIDE)].sort(),
+    );
+    for (const [name, held] of Object.entries(ASKED_EXPORTS)) {
+      expect(Reflect.get(PACKAGE, name), name).toBe(held);
+    }
+  });
+});
+
+describe("the port's declarations", () => {
+  it('are none, as the hub states of the TypeScript', () => {
+    expect(jsonpointerAdapter().declared ?? {}).toEqual({});
+    expect(jsonpointerAdapter().differences ?? {}).toEqual({});
   });
 });

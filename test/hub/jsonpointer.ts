@@ -90,24 +90,36 @@ export const WRITE: JsonPointerWriteRefusal = {
   unwritable: (_format, reason) => caller('unwritable', reason),
 };
 
+/**
+ * The figures of a refusal the error holds, each where its property is present, whatever the
+ * error's class: so that an index or a count where none is due reaches the reader, which faults it.
+ */
+function figures(thrown: object): Partial<Pick<PortRefusal, 'index' | 'count' | 'bound'>> {
+  const of = (name: string): number | undefined => {
+    const held: unknown = name in thrown ? Reflect.get(thrown, name) : undefined;
+    return typeof held === 'number' ? held : undefined;
+  };
+  const index = of('index');
+  const count = of('count');
+  const bound = of('bound');
+  return {
+    ...(index === undefined ? {} : { index }),
+    ...(count === undefined ? {} : { count }),
+    ...(bound === undefined ? {} : { bound }),
+  };
+}
+
 /** The library's refusal or the reader's in what was thrown. */
 function refusal(thrown: unknown): PortRefusal | undefined {
   if (thrown instanceof CallerRefusal) return thrown.refusal;
   if (thrown instanceof JsonPointerSyntaxError) {
-    return { kind: 'syntax', name: thrown.reason, index: thrown.index, caller: false };
+    return { kind: 'syntax', name: thrown.reason, ...figures(thrown), caller: false };
   }
   if (thrown instanceof JsonPointerConstraintError) {
-    const { count, bound } = thrown;
-    return {
-      kind: 'constraint',
-      name: thrown.constraint,
-      ...(count === undefined ? {} : { count }),
-      ...(bound === undefined ? {} : { bound }),
-      caller: false,
-    };
+    return { kind: 'constraint', name: thrown.constraint, ...figures(thrown), caller: false };
   }
   if (thrown instanceof JsonPointerTextError) {
-    return { kind: 'unwritable', name: thrown.reason, caller: false };
+    return { kind: 'unwritable', name: thrown.reason, ...figures(thrown), caller: false };
   }
   return undefined;
 }
@@ -186,17 +198,89 @@ export const LIBRARY: PointerFunctions = {
   fragment: jsonPointerFragment,
 };
 
+/**
+ * The name the tally gives each function of {@link PointerFunctions}: the name of the library's
+ * function there, read from the function, so that a function planted in its place is tallied as
+ * the one it stands for.
+ */
+const NAMES = {
+  read: jsonPointerFormat.name,
+  fromTokens: jsonPointerFromTokens.name,
+  tokens: jsonPointerTokens.name,
+  parent: jsonPointerParent.name,
+  child: jsonPointerChild.name,
+  fragment: jsonPointerFragment.name,
+} as const;
+
+/** `f`, which tells the tally `name` at each call and then is called: the one way it is asked. */
+function recorded<A extends unknown[], R>(name: string, f: (...args: A) => R): (...args: A) => R {
+  return (...args) => {
+    noteAsked(name);
+    return f(...args);
+  };
+}
+
+/** Each function of `fn` through the recorder, by the name of the library's function. */
+function recordedFunctions(fn: PointerFunctions): PointerFunctions {
+  return {
+    read: recorded(NAMES.read, fn.read),
+    empty: fn.empty,
+    fromTokens: recorded(NAMES.fromTokens, fn.fromTokens),
+    tokens: recorded(NAMES.tokens, fn.tokens),
+    parent: recorded(NAMES.parent, fn.parent),
+    child: recorded(NAMES.child, fn.child),
+    fragment: recorded(NAMES.fragment, fn.fragment),
+  };
+}
+
+/**
+ * Every export of the package this adapter asks, by its name: the formats and the factory, the
+ * three functions of a token, the functions of a pointer, the empty pointer and the errors. The
+ * test holds them to the package's exports both ways.
+ */
+export const ASKED_EXPORTS: Readonly<Record<string, unknown>> = {
+  EMPTY_JSON_POINTER,
+  FRAGMENT_JSON_POINTER_FORMAT,
+  STANDARD_JSON_POINTER_FORMAT,
+  JsonPointerConstraintError,
+  JsonPointerSyntaxError,
+  JsonPointerTextError,
+  isJsonPointerAfterLast,
+  isJsonPointerArrayIndex,
+  jsonPointerArrayIndex,
+  jsonPointerChild,
+  jsonPointerFormat,
+  jsonPointerFragment,
+  jsonPointerFromTokens,
+  jsonPointerParent,
+  jsonPointerTokens,
+};
+
 /** What the port's value of a case's tokens is where a token holds a lone surrogate. */
 const NO_POINTER = Symbol('no JsonPointer holds a lone surrogate');
 
 /**
- * The port's value of a case's tokens: the pointer made from them, or {@link NO_POINTER} where a
- * token holds a lone surrogate, which no `JsonPointer` holds (The value): of such a value the
- * write of a pointer is no question, and the write of its tokens is.
+ * The port's value of a case's tokens: their text, spelt here from section 3, which is the
+ * `JsonPointer` of them, since a pointer is its text; or {@link NO_POINTER} where a token holds a
+ * lone surrogate, which no `JsonPointer` holds (The value): of such a value the write of a pointer
+ * is no question, and the write of its tokens is. The library makes no value the reader writes.
  */
-function pointerOf(fn: PointerFunctions, fields: Json): JsonPointer | typeof NO_POINTER {
+function pointerOf(fields: Json): JsonPointer | typeof NO_POINTER {
   const tokens = tokensOf(fields);
-  return tokens.some(hasLoneSurrogate) ? NO_POINTER : fn.fromTokens(tokens);
+  return tokens.some(hasLoneSurrogate) ? NO_POINTER : (pointerText(tokens) as JsonPointer);
+}
+
+/**
+ * The tokens of a pointer read, decoded here from section 3 and not by the library: the text after
+ * each `/`, its `~1` read as `/` and then its `~0` as `~`.
+ */
+function textTokens(held: unknown): Json {
+  if (typeof held !== 'string') throw new TypeError('the value read is no text');
+  if (held === '') return [];
+  return held
+    .slice(1)
+    .split('/')
+    .map((token) => token.replaceAll('~1', '/').replaceAll('~0', '~'));
 }
 
 const same = (answer: unknown): Json => answer as Json;
@@ -266,7 +350,6 @@ function questions(fn: PointerFunctions, form: JsonPointerForm, c: HubCase): rea
   const written = c.written ?? '';
   const text = form === 'TEXT' ? written : pointerText(tokens);
 
-  noteAsked('jsonPointerFromTokens');
   const made = outcomeOf(() => fn.fromTokens(tokens));
   if (!('value' in made)) {
     out.push('jsonPointerFromTokens threw of the tokens accepted');
@@ -276,27 +359,23 @@ function questions(fn: PointerFunctions, form: JsonPointerForm, c: HubCase): rea
         `the pointer made is ${JSON.stringify(made.value)}, expected ${JSON.stringify(text)}`,
       );
     }
-    noteAsked('jsonPointerTokens');
     const back = outcomeOf(() => fn.tokens(made.value));
     const differs = 'value' in back ? jsonDiffers(back.value, tokens) : 'it threw';
     if (differs !== undefined) out.push(`jsonPointerTokens of the pointer made is ${differs}`);
   }
 
-  noteAsked('EMPTY_JSON_POINTER');
   const none = outcomeOf(() => fn.fromTokens([]));
   if (fn.empty !== '' || !('value' in none) || none.value !== '') {
     out.push('the pointer of no tokens has a text');
   }
 
   const read = pointerRead(fn, form, c);
-  noteAsked('the pointer read');
   if ('fault' in read) return [...out, `no pointer was read: ${read.fault}`];
   const pointer = read.pointer;
   if (pointer !== text) {
     out.push(`the pointer read is ${JSON.stringify(pointer)}, expected ${JSON.stringify(text)}`);
   }
 
-  noteAsked('jsonPointerParent');
   const parent = outcomeOf(() => fn.parent(pointer));
   const last = tokens.at(-1);
   const want = last === undefined ? undefined : pointerText(tokens.slice(0, -1));
@@ -304,7 +383,6 @@ function questions(fn: PointerFunctions, form: JsonPointerForm, c: HubCase): rea
     out.push(`jsonPointerParent ${outcomeText(parent)}, expected ${JSON.stringify(want)}`);
   }
   if (last !== undefined && want !== undefined) {
-    noteAsked('jsonPointerChild');
     const child = outcomeOf(() => fn.child(want as JsonPointer, last));
     if (!('value' in child) || child.value !== text) {
       out.push(`jsonPointerChild ${outcomeText(child)}, expected ${JSON.stringify(text)}`);
@@ -312,7 +390,6 @@ function questions(fn: PointerFunctions, form: JsonPointerForm, c: HubCase): rea
   }
 
   if (form === 'FRAGMENT') {
-    noteAsked('jsonPointerFragment');
     const fragment = outcomeOf(() => fn.fragment(pointer));
     if (!('value' in fragment) || fragment.value !== written) {
       out.push(`jsonPointerFragment ${outcomeText(fragment)}, expected ${JSON.stringify(written)}`);
@@ -326,18 +403,17 @@ function outcomeText(outcome: { readonly value: unknown } | { readonly thrown: u
   return 'value' in outcome ? `answered ${JSON.stringify(outcome.value)}` : 'threw';
 }
 
-/** What {@link questions} asks of a case, by the names it tells {@link noteAsked}. */
+/** What {@link questions} asks of a case, by the names its recorder tells the tally. */
 function questionsRequired(form: JsonPointerForm, c: HubCase): readonly string[] {
   if (c.accepted === undefined || c.value !== undefined) return [];
   const tokens = tokensOf(c.accepted);
   return [
-    'jsonPointerFromTokens',
-    'jsonPointerTokens',
-    'EMPTY_JSON_POINTER',
-    'the pointer read',
-    'jsonPointerParent',
-    ...(tokens.length > 0 ? ['jsonPointerChild'] : []),
-    ...(form === 'FRAGMENT' ? ['jsonPointerFragment'] : []),
+    NAMES.fromTokens,
+    NAMES.tokens,
+    NAMES.read,
+    NAMES.parent,
+    ...(tokens.length > 0 ? [NAMES.child] : []),
+    ...(form === 'FRAGMENT' ? [NAMES.fragment] : []),
   ];
 }
 
@@ -356,10 +432,10 @@ function pointerFormat(fn: PointerFunctions, form: Form): FormatAdapter {
     writes: WRITES,
     writeText: { name: 'writeString', check: 'isWritableString' },
     refusal,
-    value: (fields) => pointerOf(fn, fields),
-    valueFields: (held) => jsonPointerTokens(held as JsonPointer),
+    value: pointerOf,
+    valueFields: textTokens,
     around: AROUND,
-    more: (c) => questions(fn, form.name, c),
+    more: (c) => questions(recordedFunctions(fn), form.name, c),
     moreRequired: (c) => questionsRequired(form.name, c),
   };
 }
@@ -433,7 +509,6 @@ const ARRAY_INDEX: FormatAdapter = {
  * it, every format a case is asked of counted. It changes with the pin.
  */
 const ASKED: Readonly<Record<string, number>> = {
-  EMPTY_JSON_POINTER: 1120,
   'isJsonPointerAfterLast(string)': 604,
   'isJsonPointerArrayIndex(string)': 604,
   'isValid(UTF-8)': 7676,
@@ -449,10 +524,11 @@ const ASKED: Readonly<Record<string, number>> = {
   isWritableString: 7979,
   'jsonPointerArrayIndex(string)': 604,
   jsonPointerChild: 1077,
+  jsonPointerFormat: 1120,
   'jsonPointerFormat(FRAGMENT)': 14,
   'jsonPointerFormat(TEXT)': 14,
   jsonPointerFragment: 596,
-  jsonPointerFromTokens: 1120,
+  jsonPointerFromTokens: 2240,
   jsonPointerParent: 1120,
   jsonPointerTokens: 1120,
   'read back': 1120,
@@ -480,7 +556,6 @@ const ASKED: Readonly<Record<string, number>> = {
   'readValue(a view of octets)': 1542,
   'readValue(octets)': 1542,
   'readValue(string)': 7979,
-  'the pointer read': 1120,
   'tryRead(UTF-8)': 7676,
   'tryRead(a range of UTF-8)': 7676,
   'tryRead(a range of a string)': 7979,
