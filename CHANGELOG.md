@@ -82,7 +82,8 @@ What changed:
   once a read.
 - The hub's suite is read at its commit `ed7d53d`, written to version 3 of the case format, by the
   shared reader of the TypeScript ports: its writes held to the lengths, a write's refusal with its
-  count, and `LONE_SURROGATE` of a token to write. 1.0.0 was held to `0cefd12`, at version 2.
+  count, and `LONE_SURROGATE` of a token to write. It was read before at `0cefd12`, at version 2,
+  whose cases are those 1.0.0 was held to.
 
 `JsonPointer` and the functions of the value, the reasons, the constraints,
 `JsonPointerSyntaxError` and `isJsonPointerParserError` are unchanged, and

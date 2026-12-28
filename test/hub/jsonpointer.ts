@@ -271,7 +271,7 @@ const WRITES: readonly WriteEntry[] = [
  * reads a pointer that does not begin with `/`, and one to its end a `~` that ends it; the
  * character beyond U+FFFF before the text is two units of a string and four octets.
  */
-const AROUND = { before: 'x\u{1F600}', after: '~' } as const;
+export const AROUND = { before: 'x\u{1F600}', after: '~' } as const;
 
 /** Of a form, what its adapter is made of. */
 interface Form {
