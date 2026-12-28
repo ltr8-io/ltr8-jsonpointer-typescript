@@ -12,16 +12,7 @@ import {
   type JsonPointerSyntaxReason,
   JsonPointerTextError,
 } from '../../src/index.js';
-import * as PACKAGE from '../../src/index.js';
-import {
-  ASKED_EXPORTS,
-  CallerRefusal,
-  COUNTS,
-  jsonpointerAdapter,
-  LIBRARY,
-  READ,
-  WRITE,
-} from './jsonpointer.js';
+import { CallerRefusal, COUNTS, jsonpointerAdapter, LIBRARY, READ, WRITE } from './jsonpointer.js';
 import {
   codePointLength,
   describeHubSuite,
@@ -51,7 +42,7 @@ describeHubSuite(
   },
   true,
 );
-describeReaderProofs(jsonpointerAdapter());
+describeReaderProofs(jsonpointerAdapter(), []);
 
 const SUITE = hubCases('ltr8-jsonpointer');
 const OPENED = 'directory' in SUITE ? openHub(jsonpointerAdapter(), SUITE.directory) : undefined;
@@ -174,7 +165,18 @@ function handedTo(c: HubCase, handed: Handed): readonly string[] {
 /** What the reader finds in `c` where the questions of a pointer ask `fn` in place of the library. */
 function asked(c: HubCase, fn: Partial<typeof LIBRARY>): readonly string[] {
   if (HUB === undefined) return [];
-  return judgeCase({ ...HUB, adapter: jsonpointerAdapter({ ...LIBRARY, ...fn }) }, c);
+  // Each function planted is named as the library's it stands for, as the reader's recorder tells
+  // the tally, so that the plant is seen in its answer alone.
+  const named = Object.fromEntries(
+    Object.entries(fn).map(([slot, planted]) => {
+      const library: unknown = Reflect.get(LIBRARY, slot);
+      if (typeof planted === 'function' && typeof library === 'function') {
+        Object.defineProperty(planted, 'name', { value: library.name });
+      }
+      return [slot, planted];
+    }),
+  );
+  return judgeCase({ ...HUB, adapter: jsonpointerAdapter({ ...LIBRARY, ...named }) }, c);
 }
 
 const accepted = (format: string) => (c: HubCase) =>
@@ -280,8 +282,18 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-jsonpointer, given a wron
       'the index',
     );
     differ(planted(escape, 'readString', refusing(without('index'))), 'no index');
-    // An index where none is due: every reason of this hub names one, and the engine compares no
-    // index of a constraint, so no case of the suite can show one wrong.
+  });
+
+  it('fails a refusal for a length that holds an index, where none is due', () => {
+    const { length } = some();
+    differ(
+      planted(length, 'read', refusing(holding('index', 0))),
+      'an index, where the refusal names no position',
+    );
+    differ(
+      planted(length, 'readString', refusing(holding('index', 0))),
+      'an index, where the refusal names no position',
+    );
   });
 
   it('fails a refusal for a length of another count, of none, or of one where none is due', () => {
@@ -510,14 +522,16 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-jsonpointer, given a wron
       (o) => o.format === 'array-index' && JSON.stringify(o.accepted).includes('"value"'),
     );
     const after = first((o) => o.format === 'array-index' && o.input === '-');
-    differ(
-      planted(index, 'isJsonPointerArrayIndex', () => () => false),
-      '.isJsonPointerArrayIndex',
-    );
-    differ(
-      planted(index, 'jsonPointerArrayIndex', () => () => undefined),
-      '.jsonPointerArrayIndex',
-    );
+    // The library's function is asked, and its answer put aside for `answer`.
+    const answering =
+      (answer: unknown) =>
+      (original: Member): Member =>
+      (...args) => {
+        original(...args);
+        return answer;
+      };
+    differ(planted(index, 'isJsonPointerArrayIndex', answering(false)), '.isJsonPointerArrayIndex');
+    differ(planted(index, 'jsonPointerArrayIndex', answering(undefined)), '.jsonPointerArrayIndex');
     differ(
       planted(index, 'jsonPointerArrayIndex', (original) => (...args) => {
         const held = original(...args);
@@ -525,18 +539,9 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-jsonpointer, given a wron
       }),
       '.jsonPointerArrayIndex',
     );
-    differ(
-      planted(after, 'jsonPointerArrayIndex', () => () => 0),
-      '.jsonPointerArrayIndex',
-    );
-    differ(
-      planted(after, 'isJsonPointerAfterLast', () => () => false),
-      '.isJsonPointerAfterLast',
-    );
-    differ(
-      planted(index, 'isJsonPointerAfterLast', () => () => true),
-      '.isJsonPointerAfterLast',
-    );
+    differ(planted(after, 'jsonPointerArrayIndex', answering(0)), '.jsonPointerArrayIndex');
+    differ(planted(after, 'isJsonPointerAfterLast', answering(false)), '.isJsonPointerAfterLast');
+    differ(planted(index, 'isJsonPointerAfterLast', answering(true)), '.isJsonPointerAfterLast');
   });
 
   it('fails each question of a pointer itself answered wrongly', () => {
@@ -573,8 +578,14 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-jsonpointer, given a wron
     }
     differ(asked(empty, { parent: () => '' as JsonPointer }), 'jsonPointerParent');
     // The pointer read respelt in its last token alone, whose parent and child are right.
-    const respelt = (options: JsonPointerFormatOptions, text: string | Uint8Array) =>
-      LIBRARY.read(options, text).replace(/~0([^/]*)$/u, '~00$1') as JsonPointer;
+    const respelt = (options: JsonPointerFormatOptions): JsonPointerFormat => {
+      const format = LIBRARY.format(options);
+      return {
+        ...format,
+        read: (text: string | Uint8Array) =>
+          format.read(text).replace(/~0([^/]*)$/u, '~00$1') as JsonPointer,
+      };
+    };
     const lastEscaped = (o: HubCase) => {
       const tokens = Array.isArray(o.accepted) ? o.accepted : [];
       return (
@@ -585,7 +596,7 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-jsonpointer, given a wron
       );
     };
     const escaped = first((o) => accepted('pointer')(o) && lastEscaped(o));
-    differ(asked(escaped, { read: respelt }), 'the pointer read is');
+    differ(asked(escaped, { format: respelt }), 'the pointer read is');
     differ(asked(fragment, { fragment: () => 'planted' }), 'jsonPointerFragment');
     differ(asked(fragment, { fragment: () => fragment.input ?? '' }), 'jsonPointerFragment');
   });
@@ -617,36 +628,8 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-jsonpointer, given a wron
   });
 });
 
-/**
- * The package's exports the reader asks no question of, each with why: a new export is then a
- * fault here until the adapter asks it or it is set aside by name.
- */
-const SET_ASIDE: Readonly<Record<string, string>> = {
-  JSON_POINTER_READ_REFUSAL:
-    "the library's read refusal, through which each format made without the reader's refusals " +
-    "throws; format.test.ts holds it, 'of the library is frozen, and holds nothing of what it is " +
-    "handed'",
-  JSON_POINTER_WRITE_REFUSAL:
-    "the library's write refusal, as JSON_POINTER_READ_REFUSAL, held by the same test",
-  isJsonPointerParserError:
-    "a type guard of a read's two errors, which judges no text; parser-error.test.ts holds it, " +
-    "'isJsonPointerParserError'",
-};
-
-describe("the package's exports", () => {
-  it('are those the adapter asks, and those set aside by name, both ways', () => {
-    expect(Object.keys(PACKAGE).sort()).toEqual(
-      [...Object.keys(ASKED_EXPORTS), ...Object.keys(SET_ASIDE)].sort(),
-    );
-    for (const [name, held] of Object.entries(ASKED_EXPORTS)) {
-      expect(Reflect.get(PACKAGE, name), name).toBe(held);
-    }
-  });
-});
-
 describe("the port's declarations", () => {
-  it('are none, as the hub states of the TypeScript', () => {
-    expect(jsonpointerAdapter().declared ?? {}).toEqual({});
+  it('list no difference, as the hub states of the TypeScript', () => {
     expect(jsonpointerAdapter().differences ?? {}).toEqual({});
   });
 });

@@ -79,13 +79,13 @@ refusals, the caller's refusals each read and write is asked through as well, th
 hub's README asks of every accepted case through the functions of a pointer itself, and the figures
 a run comes to (`COUNTS`). `test/hub/jsonpointer.test.ts` runs the suite through it, and proves by
 planted wrong answers each comparison over this library's cases, each plant held to the one
-comparison it names. Every function of the package the adapter calls goes through one recorder,
-which tells the tally the function's own name; the package's exports are held both ways to those
-the adapter asks and a list set aside by name, each with why. Each case's judge tells a tally
-every entry point it asks, and is faulted for one the case's shape requires and it did not ask, and
-for one it asked that the shape does not require; the totals over the suite are held to exact
-figures, which change with the pin. The port declares no capability it lacks. It finds the hub where
-`LTR8_HUB_JSONPOINTER` names a checkout, or in the directory `LTR8_HUBS` names, or in
+comparison it names. Every function of the package the adapter calls goes through the reader's
+`recorded`, which tells the tally the function's own name; the reader holds the package's exports
+both ways to those it asks and a list the adapter sets aside by name, each with why. Each case's
+judge tells a tally every entry point it asks, and is faulted for one the case's shape requires and
+it did not ask, and for one it asked that the shape does not require; the totals over the suite are
+held to exact figures, which change with the pin. The port declares no capability it lacks. It finds
+the hub where `LTR8_HUB_JSONPOINTER` names a checkout, or in the directory `LTR8_HUBS` names, or in
 `.references/hubs/`, or beside this repository. **A hub that is not found reads green**: its cases
 skip unless `LTR8_REQUIRE_HUB_VECTORS` is set, as CI and the release set it. The commit is pinned in
 `scripts/fetch-references.sh`, and moving it is a change like any other.
