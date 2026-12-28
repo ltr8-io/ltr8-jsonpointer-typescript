@@ -65,15 +65,18 @@ What changed:
 - Octets are read through the host's own `%TypedArray%` getters and by index, and not through a
   subclass's `length`, `subarray`, species or iterator. A view over a detached buffer or out of its
   buffer's bounds holds no octets.
-- What is a `Uint8Array` is judged by the host's brand, then by `instanceof`, and the judgment
-  never throws. A `DataView` given `Uint8Array.prototype`, of which 1.0.0's `isValid`, `tryParse`
-  and `parse` threw the host's `TypeError`, is no text: a check answers `false`, a quiet read
-  `undefined`, and a read throws the library's `TypeError`. So is another typed array given
-  `Uint8Array.prototype`, which 1.0.0 read through its elements: of a `Uint8ClampedArray` of the
-  octets of `/a`, 1.0.0 answered the pointer `/a`, and of a `Float64Array` or a `Uint16Array` it
-  refused with `JsonPointerSyntaxError`, `START` or `ENCODING` at 0, where a read now throws
-  `TypeError`. A subclass, a `Buffer` and a `Uint8Array` of another realm are answered as 1.0.0
-  answered them: the first two read, the third no text.
+- What is a `Uint8Array` is judged by the host's brand alone, and the judgment never throws.
+  - A `Uint8Array` of another realm is read as octets. 1.0.0 refused it as no text: a `TypeError`
+    from `parse`, `undefined` from `tryParse` and `false` from `isValid`.
+  - A `DataView` given `Uint8Array.prototype`, of which 1.0.0's `isValid`, `tryParse` and `parse`
+    threw the host's `TypeError`, is no text: a check answers `false`, a quiet read `undefined`,
+    and a read throws the library's `TypeError`.
+  - So is another typed array given `Uint8Array.prototype`, which 1.0.0 read through its
+    elements: of a `Uint8ClampedArray` of the octets of `/a`, 1.0.0 answered the pointer `/a`, and
+    of a `Float64Array` or a `Uint16Array` it refused with `JsonPointerSyntaxError`, `START` or
+    `ENCODING` at 0, where a read now throws `TypeError`.
+  - A subclass and a `Buffer` are read, as at 1.0.0; `Object.create(Uint8Array.prototype)` is no
+    text, as at 1.0.0.
 - A refusal's methods are read once, where the format is made, and called with the caller's
   object as `this`; a method changed after changes nothing. `readValue` reads `start` and `token`
   once a read.

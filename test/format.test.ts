@@ -952,7 +952,7 @@ describe('the second fix round', () => {
       forged(new Uint16Array([0x612f, 0x622f])),
       forged(new Uint8ClampedArray(utf8('/a'))),
       new Uint8ClampedArray(utf8('/a')) as unknown as Uint8Array,
-      vm.runInNewContext('new Uint8Array([0x2f, 0x61])') as Uint8Array,
+      Object.create(Uint8Array.prototype) as Uint8Array,
     ]) {
       for (const format of [TEXT, FRAGMENT]) {
         expect(format.isValid(notText)).toBe(false);
@@ -964,12 +964,31 @@ describe('the second fix round', () => {
       }
     }
     class Sub extends Uint8Array {}
-    for (const text of [Buffer.from('/a'), new Sub(utf8('/a')), utf8('/a')]) {
+    const realm = (source: string) => vm.runInNewContext(source) as Uint8Array;
+    for (const text of [
+      Buffer.from('/a'),
+      new Sub(utf8('/a')),
+      utf8('/a'),
+      realm('new Uint8Array([0x2f, 0x61])'),
+      realm('new Uint8Array(new Uint8Array([0x7e, 0x2f, 0x61, 0x7e]).buffer, 1, 2)'),
+    ]) {
       for (const format of [TEXT, FRAGMENT]) {
         expect(format.read(text)).toBe('/a');
+        expect(format.tryRead(text)).toBe('/a');
+        expect(format.readString(text)).toBe('/a');
+        expect(format.readValue(text, TOKENS)).toEqual(['a']);
         expect(format.isValid(text)).toBe(true);
+        expect(format.read(text, 0, 1)).toBe('/');
       }
     }
+    // Another realm's view is the caller's own text, handed to its refusal, and refused as any.
+    const foreign = realm('new Uint8Array(new Uint8Array([0x7e, 0x61, 0x7e, 0x32]).buffer, 1, 3)');
+    const handed = thrown(() =>
+      jsonPointerFormat({ readRefusal: HANDING_READ }).read(foreign),
+    ) as Handed;
+    expect(handed.args).toStrictEqual(['syntax', foreign, 0, 3, handed.args[4], 'START', 0]);
+    expect(handed.args[1]).toBe(foreign);
+    expect(thrown(() => TEXT.read(foreign, 1, 3))).toMatchObject({ reason: 'START', index: 1 });
   });
 
   it('an Array or a revoked proxy given as octets is no text', () => {

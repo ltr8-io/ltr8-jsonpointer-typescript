@@ -24,14 +24,15 @@ const PLAIN = Uint8Array;
 const NONE = new PLAIN(0);
 
 /**
- * Whether a value is a `Uint8Array` of this realm. The host's brand, the getter of
- * `%TypedArray%.prototype[Symbol.toStringTag]`, answers `'Uint8Array'` of a `Uint8Array` alone, a
- * subclass and a `Buffer` among them, and `undefined` of anything else, a `DataView` or another
- * typed array given `Uint8Array.prototype` among them; it runs none of the caller's code and
- * throws for nothing. `instanceof` after it refuses a `Uint8Array` of another realm, as 1.0.0 did.
+ * Whether a value is a `Uint8Array`, by the host's brand alone: the getter of
+ * `%TypedArray%.prototype[Symbol.toStringTag]` answers `'Uint8Array'` of a `Uint8Array`, a
+ * subclass, a `Buffer` and a `Uint8Array` of another realm among them, and `undefined` of anything
+ * else, a `DataView` or another typed array given `Uint8Array.prototype` among them. It runs none
+ * of the caller's code and throws for nothing. The other getters here read another realm's view as
+ * they read this realm's.
  */
 export function isUint8Array(value: unknown): value is Uint8Array {
-  return TO_STRING_TAG.call(value) === 'Uint8Array' && value instanceof PLAIN;
+  return TO_STRING_TAG.call(value) === 'Uint8Array';
 }
 
 /**
