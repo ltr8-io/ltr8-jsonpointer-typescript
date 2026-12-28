@@ -87,9 +87,14 @@ function read(
   return new CallerRefusal({ kind, name, ...more, caller: 'read', handed });
 }
 
-/** A refusal of the reader's caller refusal of a write. */
-function write(kind: RefusalKind, name: string, more: Partial<PortRefusal> = {}): CallerRefusal {
-  return new CallerRefusal({ kind, name, ...more, caller: 'write' });
+/** A refusal of the reader's caller refusal of a write, holding all the library handed it. */
+function write(
+  handed: { text?: unknown; format: unknown },
+  kind: RefusalKind,
+  name: string,
+  more: Partial<PortRefusal> = {},
+): CallerRefusal {
+  return new CallerRefusal({ kind, name, ...more, caller: 'write', handed });
 }
 
 /** The reader's read refusal: each method answers what it is handed. */
@@ -102,9 +107,10 @@ export const READ: JsonPointerReadRefusal = {
 
 /** The reader's write refusal: each method answers what it is handed. */
 export const WRITE: JsonPointerWriteRefusal = {
-  syntax: (_text, _format, reason, index) => write('syntax', reason, { index }),
-  length: (_format, constraint, count, bound) => write('constraint', constraint, { count, bound }),
-  unwritable: (_format, reason) => write('unwritable', reason),
+  syntax: (text, format, reason, index) => write({ text, format }, 'syntax', reason, { index }),
+  length: (format, constraint, count, bound) =>
+    write({ format }, 'constraint', constraint, { count, bound }),
+  unwritable: (format, reason) => write({ format }, 'unwritable', reason),
 };
 
 /**
@@ -379,8 +385,7 @@ function outcomeText(outcome: { readonly value: unknown } | { readonly thrown: u
 
 /**
  * What {@link questions} asks of a case through {@link recorded}, by the library's names, of every
- * case's shape: nothing of a value or of options refused, which it asks no question of. The
- * factory it reads the pointer with is the format's, which the reader notes itself.
+ * case's shape: nothing of a value or of options refused, which it asks no question of.
  */
 function questionsRequired(form: JsonPointerForm, c: HubCase): readonly string[] {
   if (c.accepted === undefined || c.value !== undefined) return [];
@@ -388,6 +393,7 @@ function questionsRequired(form: JsonPointerForm, c: HubCase): readonly string[]
   return [
     jsonPointerFromTokens.name,
     jsonPointerTokens.name,
+    jsonPointerFormat.name,
     jsonPointerParent.name,
     ...(tokens.length > 0 ? [jsonPointerChild.name] : []),
     ...(form === 'FRAGMENT' ? [jsonPointerFragment.name] : []),
@@ -515,7 +521,7 @@ const ASKED: Readonly<Record<string, number>> = {
   jsonPointerArrayIndex: 302,
   'jsonPointerArrayIndex(string)': 302,
   jsonPointerChild: 1077,
-  jsonPointerFormat: 28,
+  jsonPointerFormat: 1148,
   jsonPointerFragment: 596,
   jsonPointerFromTokens: 2240,
   jsonPointerParent: 1120,
