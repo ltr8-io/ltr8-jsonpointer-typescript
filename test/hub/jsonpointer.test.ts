@@ -365,12 +365,17 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-jsonpointer, given a wron
       write: { ...WRITE, unwritable: (format) => WRITE.length(format, 'MAX_LENGTH', 0, 0) },
     };
     for (const c of [length, value, escape, start, lone]) expect(handedTo(c, plus(0))).toEqual([]);
-    differ(handedTo(length, plus(1)), 'the bound');
-    differ(handedTo(value, plus(1)), 'the bound');
-    differ(handedTo(escape, plus(1)), 'the index');
-    differ(handedTo(start, plus(1)), 'the index');
-    differ(handedTo(length, counted(1)), 'the count');
-    differ(handedTo(value, counted(1)), 'the count');
+    // Each handed to the read's refusal alone, and then to the write's alone.
+    const reads = (h: Handed): Handed => ({ read: h.read, write: WRITE });
+    const writes = (h: Handed): Handed => ({ read: READ, write: h.write });
+    differ(handedTo(length, reads(plus(1))), 'the bound');
+    differ(handedTo(length, writes(plus(1))), 'the bound');
+    differ(handedTo(value, writes(plus(1))), 'the bound');
+    differ(handedTo(escape, reads(plus(1))), 'the index');
+    differ(handedTo(start, writes(plus(1))), 'the index');
+    differ(handedTo(length, reads(counted(1))), 'the count');
+    differ(handedTo(length, writes(counted(1))), 'the count');
+    differ(handedTo(value, writes(counted(1))), 'the count');
     differ(handedTo(lone, unwritable), 'another kind or name');
   });
 
