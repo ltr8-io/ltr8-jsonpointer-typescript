@@ -336,6 +336,31 @@ describe('the writes', () => {
     expect(TEXT.isWritableParts(['a'.repeat(1024)])).toBe(false);
   });
 
+  it('refuse by default the two values the hub refuses for max_length, and write them past it', () => {
+    // choice-length-limit.pointer.written.1 and choice-length-limit.fragment.written.1, refused at
+    // version 3 of the case format; the suite this port pins states them at version 2, written.
+    for (const [format, length, most] of [
+      [TEXT, 1024, 8192],
+      [FRAGMENT, 8192, 65_536],
+    ] as const) {
+      const tokens = ['a'.repeat(length)];
+      const text = `/${tokens[0] ?? ''}`;
+      const pointer = jsonPointerFromTokens(tokens);
+      for (const write of [() => format.writeParts(tokens), () => format.write(pointer)]) {
+        const error = thrown(write);
+        expect(error).toBeInstanceOf(JsonPointerConstraintError);
+        expect(error).toMatchObject({ constraint: 'MAX_LENGTH', bound: length, count: length + 1 });
+      }
+      expect(format.isWritableParts(tokens)).toBe(false);
+      expect(format.isWritable(pointer)).toBe(false);
+      const wide = jsonPointerFormat({ form: format.options.form, maxLength: most });
+      expect(wide.writeParts(tokens)).toBe(text);
+      expect(wide.write(pointer)).toBe(text);
+      // The text a pointer gives of itself is held to no length.
+      expect(format === TEXT ? pointer : jsonPointerFragment(pointer)).toBe(text);
+    }
+  });
+
   it('throw TypeError from a write of what is no value, and answer false from a check', () => {
     // A string cast to the brand that is no pointer is the forged value of the right shape.
     for (const value of [undefined, null, 5, {}, ['/a'], 'a', '/~', '/\ud800']) {
@@ -749,6 +774,20 @@ describe('the second fix round', () => {
     } as unknown as JsonPointerFormatOptionsLike;
     expect(() => jsonPointerFormat(options).read('a')).toThrow(JsonPointerSyntaxError);
     expect(asked).toBe(1);
+    let written = 0;
+    const writes = {
+      maxLength: 1,
+      get writeRefusal() {
+        written++;
+        return written === 1
+          ? { ...JSON_POINTER_WRITE_REFUSAL, length: () => new RangeError('first') }
+          : null;
+      },
+    } as unknown as JsonPointerFormatOptionsLike;
+    const writer = jsonPointerFormat(writes);
+    expect(() => writer.writeParts(['ab'])).toThrow('first');
+    expect(() => writer.writeString('/ab')).toThrow('first');
+    expect(written).toBe(1);
   });
 
   it('a refusal method reassigned after the format is made changes nothing', () => {
