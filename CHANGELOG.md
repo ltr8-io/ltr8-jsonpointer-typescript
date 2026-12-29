@@ -80,7 +80,7 @@ What changed:
 - A refusal's methods are read once, where the format is made, and called with the caller's
   object as `this`; a method changed after changes nothing. `readValue` reads `start` and `token`
   once a read.
-- The hub's suite is read at its commit `ed7d53d`, written to version 3 of the case format, by the
+- The hub's suite is read at its commit `2c12bae`, written to version 3 of the case format, by the
   shared reader of the TypeScript ports: its writes held to the lengths, a write's refusal with its
   count, and `LONE_SURROGATE` of a token to write. It was read before at `0cefd12`, at version 2,
   whose cases are those 1.0.0 was held to.
