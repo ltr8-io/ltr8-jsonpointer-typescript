@@ -581,7 +581,7 @@ const ASKED: Readonly<Record<string, number>> = {
 };
 
 /** The hub's commit the figures are of, `HUB_PIN` of `scripts/fetch-references.sh`. */
-export const PIN = 'ed7d53dac85611320bd3f39580a618889ab61fe9';
+export const PIN = '2c12baeca144dd31e583e82f239435b4dcd0ef36';
 
 /** What the suite comes to at the pinned commit. It changes with the pin. */
 export const COUNTS: Counts = { run: 4031, skipped: {}, asked: ASKED };
