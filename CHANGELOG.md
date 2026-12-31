@@ -5,8 +5,8 @@ every port; its patch is this port's own.
 
 ## 1.1.0 - YYYY-MM-DD
 
-A format in place of the parsers, for ltr8-io/ltr8-io-standards#99, as the Java port's is. Against
-1.0.0 it removes released names; it is not released, and no version is set for it.
+A format in place of the parsers, for ltr8-io/ltr8-io-standards#99. Against 1.0.0 it removes
+released names.
 
 What a caller of 1.0.0 loses:
 
