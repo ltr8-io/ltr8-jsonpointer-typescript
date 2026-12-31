@@ -3,10 +3,10 @@
 What each version of `@ltr8/jsonpointer` changed. Its `MAJOR.MINOR` is the project's, the same in
 every port; its patch is this port's own.
 
-## Unreleased
+## 1.1.0 - YYYY-MM-DD
 
-A format in place of the parsers, for ltr8-io/ltr8-io-standards#99, as the Java port's is. Against
-1.0.0 it removes released names; it is not released, and no version is set for it.
+A format in place of the parsers, for ltr8-io/ltr8-io-standards#99. Against 1.0.0 it removes
+released names.
 
 What a caller of 1.0.0 loses:
 
@@ -80,10 +80,6 @@ What changed:
 - A refusal's methods are read once, where the format is made, and called with the caller's
   object as `this`; a method changed after changes nothing. `readValue` reads `start` and `token`
   once a read.
-- The hub's suite is read at its commit `2c12bae`, written to version 3 of the case format, by the
-  shared reader of the TypeScript ports: its writes held to the lengths, a write's refusal with its
-  count, and `LONE_SURROGATE` of a token to write. It was read before at `0cefd12`, at version 2,
-  whose cases are those 1.0.0 was held to.
 
 `JsonPointer` and the functions of the value, the reasons, the constraints,
 `JsonPointerSyntaxError` and `isJsonPointerParserError` are unchanged, and
